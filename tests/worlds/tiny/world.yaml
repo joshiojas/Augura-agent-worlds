@@ -1,0 +1,30 @@
+# A tiny world for the tests, as different from an ordinary one as possible: euros, a kiosk that is open past midnight, three people.
+title: The Late Kiosk
+line: Three people, one kiosk, and nobody sleeps before one.
+language: plain English
+hours: { morning: "09:00", night: "00:30" }
+begins: "19:30"
+
+money: { sign: "€", one: euro, many: euros }
+rent: { each_day: 12, at: "09:30", nights_unpaid: 2 }
+energy: { look: 0.5, awake_hour: 3, asleep_hour: 12 }
+
+places:
+  kiosk: { name: the kiosk, line: "One window, one lamp, three stools." }
+  canal: { name: the canal }
+  home: { name: their own flat, private: true }
+
+shop:
+  soup: { name: a soup, price: 4, energy: 25, at: kiosk, paid_to: ida }
+  gum: { name: a chewing gum, price: 1, energy: 1, at: kiosk }
+
+jobs:
+  - { what: "Count the ducks on the canal and write down their names", pay: 9 }
+  - { what: "Write a sign for the kiosk that makes people smile", pay: 7, again: 1 }
+
+chats:
+  - { name: Night Shift, who: [ida, bruno, lena] }
+
+opening:
+  - { knows: [ida, lena], what: "Bruno lost his bicycle key in the canal last night." }
+  - { text: { from: ida, to: bruno, say: "bruno. you still owe me for two soups." } }

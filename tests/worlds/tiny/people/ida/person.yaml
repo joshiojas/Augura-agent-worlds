@@ -1,0 +1,13 @@
+name: Ida
+age: 61
+role: runs the kiosk
+purse: 90
+energy: 75
+at: kiosk
+color: "#C8553D"
+work: { what: sell soup, at: kiosk, pays_hour: 9, tires_hour: 6, hours: ["17:00-01:00"] }
+can: [notes]
+texts_like: ["soup's on.", "you again."]
+knows:
+  bruno: Always hungry, never has change.
+  lena: Reads people like timetables.

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Waits for the settings the world writes, then becomes the OpenClaw gateway.
+set -eu
+umask 077
+mkdir -p "$HOME" "$OPENCLAW_STATE_DIR" "$TMPDIR"
+# Only what Node has compiled already may stay: with it the next start takes half the time.
+find "$TMPDIR" -mindepth 1 -maxdepth 1 ! -name node-compile-cache -exec rm -rf {} +
+
+claude-sign-in --watch &
+
+if [ ! -s "$OPENCLAW_CONFIG_PATH" ]; then
+  echo "Waiting for the settings from the world"
+  while [ ! -s "$OPENCLAW_CONFIG_PATH" ]; do sleep 1; done
+fi
+exec node /app/node_modules/openclaw/openclaw.mjs gateway

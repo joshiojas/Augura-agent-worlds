@@ -1,0 +1,159 @@
+# Everything is tried on every push: the engine, the page, the one line on three systems, and then the whole world
+# on both kinds of processors, started the way a stranger starts it.
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash        # named, so that a step also fails when the first part of a pipe fails
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --disable-pip-version-check --require-hashes -r engine/requirements.txt
+      - run: python -m unittest discover -s tests
+        env:
+          PYTHONPATH: engine
+
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: page
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check        # types, tests and the build
+
+  # The one line, in the shells people have. A Mac brings bash 3.2 and its own sed, sort and stat
+  script:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu-24.04, shells: 'dash,bash,bash --posix,zsh --emulate sh,busybox sh' }
+          - { system: macos-15, shells: '/bin/sh,/bin/bash,/bin/dash,/bin/zsh --emulate sh' }
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends zsh busybox shellcheck
+          shellcheck --exclude=SC2088,SC2329 install/worlds.sh tests/install/shut_in.sh
+      - run: python -m unittest tests.install.test_script
+        env:
+          AW_TEST_SHELLS: ${{ matrix.shells }}
+
+  powershell:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The one that comes with Windows is 5.1, the one people install is 7
+        name: [powershell, pwsh]
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: The script can be read, and nothing in it is known to be wrong
+        run: |
+          $wrong = $null
+          $file = (Resolve-Path install/worlds.ps1).Path
+          [void][Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$wrong)
+          if ($wrong) { $wrong | Format-List; exit 1 }
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+            Install-PSResource PSScriptAnalyzer -Version 1.25.0 -TrustRepository
+          }
+          $but = 'PSAvoidUsingWriteHost', 'PSReviewUnusedParameter', 'PSUseShouldProcessForStateChangingFunctions',
+            'PSUseSingularNouns', 'PSAvoidUsingEmptyCatchBlock'
+          $found = Invoke-ScriptAnalyzer $file -Severity Error, Warning -ExcludeRule $but
+          if ($found) { $found | Format-Table -AutoSize; exit 1 }
+      - run: python -m unittest tests.install.test_powershell
+        env:
+          AW_TEST_POWERSHELL: ${{ matrix.name }}
+
+  # Builds the three images, starts them with the script as an ordinary user, and walks through the page's first steps
+  # with a pretend Ollama. Then stop, start, an update, and away with everything
+  world:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    env:
+      AW_NO_OPEN: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start
+        run: |
+          nohup python3 tests/install/fake_ollama.py 11434 > ollama.log 2>&1 &
+          ./install/worlds.sh --build | tee said.txt
+      - name: Walk through the first steps
+        run: python3 tests/install/walk.py --pull --model qwen3.5:4b "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+      - name: The people's side is shut in
+        run: tests/install/shut_in.sh
+      - name: Stop, start again, and everybody is still there
+        run: |
+          ~/.augura-worlds/bin/worlds stop
+          ~/.augura-worlds/bin/worlds | tee said.txt
+          python3 tests/install/walk.py --again "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+      - name: An update, and everybody is still there
+        run: |
+          ./install/worlds.sh --build | tee said.txt
+          python3 tests/install/walk.py --again "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+      - name: What the programs said
+        if: always()
+        run: |
+          ~/.augura-worlds/bin/worlds status || true
+          ~/.augura-worlds/bin/worlds logs || true
+      - name: Away with everything
+        run: |
+          ~/.augura-worlds/bin/worlds remove --yes
+          test ! -e ~/.augura-worlds
+          test -z "$(docker ps -aq)$(docker volume ls -q)$(docker images -q 'augura-agent-worlds/*')"

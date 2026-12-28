@@ -1,0 +1,65 @@
+# The AIs the setup page suggests. Change it freely: nothing else in the program knows these names.
+#
+# local: models for Ollama, the largest first
+#   gb       what has to be downloaded, from Ollama's registry in December 2026
+#   needs    the memory it takes while several people think with it, in GB. An estimate
+#   tried    people have lived with it for an evening, and we have read what they said. The largest of these that
+#            fits is the one to begin with, and a larger one is only a click away
+#   words    one honest sentence. Say nothing about how good it is unless you tried it
+# A computer of 24 GB has about 14 left for it: Docker takes about 4, the system and all that is open about 6.
+local:
+  - name: gemma4:26b
+    gb: 18.7
+    needs: 21
+    words: Large, for a computer with 32 GB or more. We haven't tried it yet.
+  - name: gemma4:12b
+    gb: 8.0
+    needs: 10
+    words: Larger, for a computer with 24 GB. We haven't tried it yet.
+  - name: qwen3.5:9b
+    gb: 6.6
+    needs: 8
+    words: A little larger, for a computer with 18 GB or more. We haven't tried it yet.
+  # Tried as another packing of the same model, 2.5 GB: 59 of 59 answers could be used
+  - name: qwen3.5:4b
+    gb: 3.3
+    needs: 4.5
+    tried: true
+    words: Small. In our tries people listened to each other, joked, and remembered who owes whom.
+  # 90 of 90 answers could be used
+  - name: qwen3.5:2b-q4_K_M
+    gb: 1.9
+    needs: 3
+    tried: true
+    words: For small computers. In our tries people were quick and funny, and often mixed up who did what.
+
+# What the computer needs for itself, in GB
+kept: { docker: 4, system: 6 }
+
+# The companies one can bring a key for. `speaks` is the way to ask for the list of models: openai, anthropic or gemini.
+# `suggested` is cheap on purpose: people here think hundreds of times a day.
+companies:
+  - id: anthropic
+    name: Anthropic
+    key_page: https://platform.claude.com/settings/keys
+    address: https://api.anthropic.com
+    speaks: anthropic
+    suggested: claude-haiku-5-5
+  - id: openai
+    name: OpenAI
+    key_page: https://platform.openai.com/api-keys
+    address: https://api.openai.com
+    speaks: openai
+    suggested: gpt-6-luna
+  - id: gemini
+    name: Google Gemini
+    key_page: https://aistudio.google.com/apikey
+    address: https://generativelanguage.googleapis.com
+    speaks: gemini
+    suggested: gemini-3.5-flash-lite
+  - id: openrouter
+    name: OpenRouter
+    key_page: https://openrouter.ai/settings/keys
+    address: https://openrouter.ai/api
+    speaks: openai
+    suggested: openai/gpt-6-luna

@@ -1,0 +1,12 @@
+name: Bruno
+age: 27
+role: delivers parcels by bicycle
+purse: 10
+energy: 60
+at: canal
+color: "#2B7FB8"
+work: { what: carry parcels, at: canal, pays_hour: 11, tires_hour: 9, hours: ["10:00-14:00"] }
+texts_like: ["on my way", "tomorrow, promise"]
+knows:
+  ida: Her soup saved your winter. You owe her for two.
+  lena: She knows something about your key.
