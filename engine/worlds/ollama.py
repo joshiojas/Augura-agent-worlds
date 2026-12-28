@@ -127,6 +127,10 @@ class Ollama:
     def has(self, name: str) -> bool:
         return any(same(model["name"], name) for model in self.models())
 
+    def is_loaded(self, name: str) -> bool:
+        """Is it in the memory right now?"""
+        return any(same(str(model.get("name", "")), name) for model in self.ask("GET", "/api/ps").get("models") or [])
+
 
 def is_far_away(name: str, model: dict | None = None) -> bool:
     """A model that runs at ollama.com. With one of those, what people say here would leave this computer."""

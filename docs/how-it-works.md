@@ -48,6 +48,11 @@ So it reads a shorter page, chooses from three things at most, does one of them,
 that takes two looks, whoever has waited longest comes first. What you leave for them, a note or money, gets a look of its own. An AI
 that can do more gets the whole page.
 
+**An Ollama forgets now and then.** It keeps every question in the memory in case it comes again, up to 8 GB on top of the model, and
+nothing in a question switches that off. Here no question ever comes twice. So after a few thoughts, when about 2 GB have piled up, the
+engine lets the model go and the next question brings it back. That one thought takes a few seconds longer. How much one old question
+takes stands as `old` in `engine/worlds/models.yaml`.
+
 ## Where things are
 
 | Folder | What |

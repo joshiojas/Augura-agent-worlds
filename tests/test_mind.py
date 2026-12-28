@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 
+from worlds import speak
 from worlds.brain import NOBODY
 from worlds.mind import Mind, Trouble
 from worlds.settings import Settings
@@ -22,7 +23,8 @@ class Thinking(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.reply = lambda body, send: send(200, ollama_says(ANSWER))
-        self.ai = Server(lambda path, body, headers, send: self.reply(body, send))
+        others = ("/api/generate", "/api/ps")  # what isn't a question
+        self.ai = Server(lambda path, body, headers, send: send(200, {}) if path in others else self.reply(body, send))
         self.addCleanup(self.ai.close)
         self.settings = Settings(self.folder / "world", self.ai.address)
         self.settings.put(ai=self.kind)
@@ -149,6 +151,8 @@ class TheLine(Thinking):
         gate, order, most, lock = threading.Event(), [], [0, 0], threading.Lock()
 
         def reply(body, send):
+            if not body:
+                return send(404, {})
             with lock:
                 most[0] += 1
                 most[1] = max(most)
@@ -249,6 +253,67 @@ class Gone(Thinking):
         time.sleep(0.2)
         self.assertEqual(last()[0], "/api/chat")
 
+    def test_an_ollama_doesnt_pile_up_old_questions(self):
+        """It keeps each of them in the memory until the model goes, and by itself it never stops before 8 GB."""
+        loaded, story = [], []
+
+        def answer(path, body, headers, send):
+            if path == "/api/tags":
+                send(200, {"models": [{"name": "m-1", "size": 5e9}]})  # 0.75 GB for each old question
+            elif path == "/api/ps":
+                send(200, {"models": [{"name": name} for name in loaded]})
+            elif path == "/api/generate":
+                story.append("let go")
+                threading.Timer(0.4, loaded.clear).start()  # it needs a moment
+                send(200, {"done": True})
+            else:
+                story.append("asked too early" if loaded and story[-1] == "let go" else "asked")
+                loaded[:] = ["m-1"]
+                send(200, ollama_says(ANSWER))
+
+        self.ai.answer = answer
+        for _ in range(7):
+            self.assertEqual(self.think().text, ANSWER)
+        self.assertEqual(story, ["asked"] * 3 + ["let go"] + ["asked"] * 3 + ["let go"] + ["asked"])
+        self.assertLess(self.mind.seconds, 0.4)  # and it isn't called slow because of that
+
+    def test_the_next_one_waits_until_the_model_is_gone(self):
+        gone, asked = threading.Event(), []
+        self.addCleanup(gone.set)
+
+        def answer(path, body, headers, send):
+            if path == "/api/tags":
+                send(200, {"models": [{"name": "m-1", "size": 20e9}]})  # so large that it goes after every second question
+            elif path == "/api/ps":
+                send(200, {"models": [] if gone.is_set() else [{"name": "m-1"}]})
+            elif path == "/api/generate":
+                send(200, {"done": True})
+            else:
+                asked.append(1)
+                send(200, ollama_says(ANSWER))
+
+        self.ai.answer = answer
+        self.think()
+        self.side_by_side(self.think, lambda: self.think("asha"))
+        until(lambda: any(path == "/api/ps" for path, *_ in self.ai.asked))
+        time.sleep(0.3)
+        self.assertEqual(len(asked), 2)
+        gone.set()
+        until(lambda: len(asked) == 3)
+
+    def test_what_was_measured_counts_more_than_a_guess(self):
+        ai = speak.Ollama(self.ai.address, {"m-1": 0.24})
+        ai.sizes["m-1"], ai.sizes["m-2"] = 8.0, 8.0
+        ai.asked = {"m-1": 8, "m-2": 1}
+        self.assertEqual((ai.is_full("m-1"), ai.is_full("m-2")), (False, False))
+        ai.asked = {"m-1": 9, "m-2": 2}
+        self.assertEqual((ai.is_full("m-1"), ai.is_full("m-2")), (True, True))
+
+    def test_the_model_from_before_makes_room_for_the_next(self):
+        self.think()
+        self.settings.put(ai={"kind": "ollama", "provider": None, "model": "m-2"})
+        until(lambda: any(path == "/api/generate" and body["model"] == "m-1" for path, body, *_ in self.ai.asked))
+
     def test_no_ai_and_no_key(self):
         self.settings.put(ai=None)
         self.assertEqual((self.trouble().kind, self.mind.ai()["state"]), ("gone", "gone"))
@@ -270,7 +335,8 @@ class TheLimit(Thinking):
         trouble = self.trouble()
         self.assertEqual(trouble.kind, "limit")
         self.assertGreater(trouble.again_at, time.time() * 1000)
-        self.assertEqual((len(self.ai.asked), self.mind.ai()["state"]), (2, "gone"))
+        chats = [path for path, *_ in self.ai.asked if path == "/api/chat"]
+        self.assertEqual((len(chats), self.mind.ai()["state"]), (2, "gone"))
         self.settings.put(limits={"thoughts_a_day": 3, "tokens_a_day": None, "pace": "calm"})
         self.think()
 

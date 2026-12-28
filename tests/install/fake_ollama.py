@@ -47,6 +47,8 @@ class Ollama(BaseHTTPRequestHandler):
         elif self.path == "/api/tags":
             about = {"size": 1_300_000_000, "capabilities": ["completion"]}
             self.answer({"models": [{"name": name} | about for name in self.models]})
+        elif self.path == "/api/ps":
+            self.answer({"models": []})
         else:
             self.answer({"error": "not found"}, status=404)
 

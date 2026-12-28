@@ -3,6 +3,8 @@
 # local: models for Ollama, the largest first
 #   gb       what has to be downloaded, from Ollama's registry in December 2026
 #   needs    the memory it takes while several people think with it, in GB. An estimate
+#   old      what Ollama keeps of every question it was asked, in GB, measured. When 2 GB have piled up the engine lets the
+#            model go for a moment. Without a number it takes 0.15 for each GB of the model
 #   tried    people have lived with it for an evening, and we have read what they said. The largest of these that
 #            fits is the one to begin with, and a larger one is only a click away
 #   words    one honest sentence. Say nothing about how good it is unless you tried it
@@ -15,21 +17,25 @@ local:
   - name: gemma4:12b
     gb: 8.0
     needs: 10
+    old: 1.2
     words: Larger, for a computer with 24 GB. We haven't tried it yet.
   - name: qwen3.5:9b
     gb: 6.6
     needs: 8
+    old: 0.2
     words: A little larger, for a computer with 18 GB or more. We haven't tried it yet.
   # Tried as another packing of the same model, 2.5 GB: 59 of 59 answers could be used
   - name: qwen3.5:4b
     gb: 3.3
     needs: 4.5
+    old: 0.24
     tried: true
     words: Small. In our tries people listened to each other, joked, and remembered who owes whom.
   # 90 of 90 answers could be used
   - name: qwen3.5:2b-q4_K_M
     gb: 1.9
     needs: 3
+    old: 0.25
     tried: true
     words: For small computers. In our tries people were quick and funny, and often mixed up who did what.
 

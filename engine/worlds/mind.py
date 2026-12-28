@@ -39,6 +39,7 @@ HEAD_START = 600  # seconds an urgent question goes ahead. Not for ever, or the 
 FIRST_WAIT, LONGEST_WAIT = 5, 60  # seconds until somebody tries again when the AI is gone
 TELL_AGAIN = 20  # and never tell anybody to come back later than this: the watcher may have repaired it by then
 SLOW = 45  # seconds. Five people who think that long look up every four minutes at best
+GOING = 15  # seconds an Ollama may take to let its model go
 AFTERWARDS = 10  # seconds OpenClaw may take to tidy up once the answer is there
 SHOWN = "One line in the terminal changes that, and the page shows it."
 HOLDS = ("gone", "sign_in", "busy")  # what concerns everybody, and not only this one thought
@@ -120,7 +121,9 @@ class Mind:
         self.brain = Brain(claw, keep, meter)
         self.day = Day(Path(keep) / "today.json", lambda: self.zone())
         self.meter = Meter(self._whose, self._count, port=meter_port)
-        self.companies = {company["id"]: company for company in companies or _companies()}
+        known = _known()
+        self.companies = {company["id"]: company for company in companies or known["companies"]}
+        self.old = {model["name"]: model["old"] for model in known["local"] if "old" in model}
         self.line = Line(lambda: LANES.get(self._kind(), 1))
         self.names: list[str] = []
         self.known: set[str] = set()  # whom OpenClaw already knows
@@ -178,6 +181,9 @@ class Mind:
         self._write()
         if new:
             self._ask_about_claude()
+            if (ai := before[0]) and ai["kind"] == "ollama":  # the memory is for the next one
+                voice = self._voice(ai)
+                threading.Thread(target=voice.let_go, args=(ai["model"],), name="let-go", daemon=True).start()
         self.line.look_again()
 
     def _choice(self) -> tuple:
@@ -227,9 +233,15 @@ class Mind:
                 if scout:
                     self.trying = False
             self._went_well(ai, thought)
+            self._make_room(ai)
         if self.resting:  # the last answer came after the world was stopped
             self.rest()
         return thought
+
+    def _make_room(self, ai: dict) -> None:
+        """An Ollama piles up old questions until its model goes. So now and then it goes, while nobody else thinks."""
+        if ai["kind"] == "ollama" and not self.over.is_set() and (voice := self._voice(ai)).is_full(ai["model"]):
+            voice.let_go(ai["model"], wait=GOING)
 
     def _may(self, scout: bool, anyway: bool) -> tuple[dict, bool]:
         """(the AI, does this one try for all). Raises the reason when nobody can think now."""
@@ -439,7 +451,7 @@ class Mind:
         which = (ai["kind"], ai.get("provider") or self.settings.ollama)
         if which not in self.voices:
             self.voices[which] = (
-                speak.Ollama(self.settings.ollama)
+                speak.Ollama(self.settings.ollama, self.old)
                 if ai["kind"] == "ollama"
                 else speak.voice(self.companies[ai["provider"]])
             )
@@ -543,8 +555,8 @@ class Mind:
             pass
 
 
-def _companies() -> list[dict]:
-    return yaml.safe_load(Path(__file__).with_name("models.yaml").read_text(encoding="utf-8"))["companies"]
+def _known() -> dict:
+    return yaml.safe_load(Path(__file__).with_name("models.yaml").read_text(encoding="utf-8"))
 
 
 def _not_ready(said: dict | None) -> bool:
