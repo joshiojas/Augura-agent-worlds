@@ -204,7 +204,8 @@ class Advice(Case):
 
     def test_for_this_computer(self):
         fits, best = self.names(AW_MEMORY_GB="24")
-        self.assertEqual(best, ["qwen3.5:4b"])                  # we know this one, and it's quickly there
+        self.assertEqual(best, ["gemma4:12b"])                  # the largest one we have lived with
+        self.assertEqual(self.names(AW_MEMORY_GB="16")[1], ["qwen3.5:4b"])
         self.assertEqual(self.names(AW_MEMORY_GB="64")[1], best)
         self.assertEqual(self.names(AW_MEMORY_GB="14")[1], ["qwen3.5:2b-q4_K_M"])
         self.assertTrue(all(row["needs_gb"] <= 14 for row in self.setup.advice()))
