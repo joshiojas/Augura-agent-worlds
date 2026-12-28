@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Walks through the first steps of the page as a browser does, in a world that runs already and has no people yet.
 
-    python3 tests/install/walk.py LINK [--pull] [--model NAME]
+    python3 tests/install/walk.py LINK [--pull] [--model NAME] [--patience TIMES]
     python3 tests/install/walk.py LINK --again       only looks whether everybody is still there and goes on
 
 LINK is what the script prints, and the last one counts if there are two. It is good for one visitor, so the walk uses it up.
@@ -18,7 +18,8 @@ from http.cookiejar import CookieJar
 
 
 class Browser:
-    def __init__(self, link: str):
+    def __init__(self, link: str, patience: float = 1):
+        self.patience = patience
         self.page, self.key = link.split("/#")
         self.jar = urllib.request.HTTPCookieProcessor(CookieJar())
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), self.jar)
@@ -46,11 +47,11 @@ class Browser:
         return json.loads(said)
 
     def wait_until(self, what: str, there: Callable[[dict], object], seconds: int) -> dict:
-        began = time.monotonic()
+        began, seconds = time.monotonic(), seconds * self.patience
         while not there(state := self.state()):
             passed = time.monotonic() - began
             setup = json.dumps(state["setup"], indent=1)[:3000]
-            check(passed < seconds, f"{what}: not after {seconds} s. The setup says: {setup}")
+            check(passed < seconds, f"{what}: not after {seconds:.0f} s. The setup says: {setup}")
             time.sleep(1)
         print(f"{what}: after {time.monotonic() - began:.0f} s", flush=True)
         return state
@@ -129,8 +130,9 @@ def main() -> None:
     read.add_argument("--model", default="pretend:1b")
     read.add_argument("--pull", action="store_true", help="fetch the model first")
     read.add_argument("--again", action="store_true", help="the second visit, after a stop or an update")
+    read.add_argument("--patience", type=float, default=1, help="so many times as long, on a very slow computer")
     chosen = read.parse_args()
-    browser = Browser(chosen.link.split()[-1])
+    browser = Browser(chosen.link.split()[-1], chosen.patience)
     come_in(browser)
     if chosen.again:
         go_on(browser)

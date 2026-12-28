@@ -1,6 +1,9 @@
 # The whole world on a Mac, once with a real Docker: build it, start it, find the Ollama of the Mac, and away again.
 # GitHub's Macs with an Apple chip can't run a Docker, so this one is an Intel, and its Docker comes from Colima, because
 # Docker Desktop wants somebody who clicks. It stands beside the other checks, a release doesn't wait for it.
+#
+# A computer inside a computer is slow: OpenClaw takes seven minutes to start there, and eleven seconds elsewhere. So
+# the walk has more patience here, and all of it takes the better part of an hour.
 name: mac
 
 on:
@@ -25,35 +28,39 @@ defaults:
 jobs:
   world:
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       AW_NO_OPEN: '1'
-      HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Docker
         run: |
-          brew install --quiet colima docker docker-compose docker-buildx
-          mkdir -p ~/.docker/cli-plugins
-          for plugin in compose buildx; do
-            ln -sf "$(brew --prefix)/opt/docker-$plugin/bin/docker-$plugin" ~/.docker/cli-plugins/
-          done
-          colima start --cpu 4 --memory 6
+          get() { curl -fsSL --retry 5 --retry-all-errors "$@"; }      # Homebrew would build all of this from source here
+          github=https://github.com
+          mkdir -p ~/tools ~/.docker/cli-plugins
+          get "$github/lima-vm/lima/releases/download/v2.3.1/lima-2.3.1-Darwin-x86_64.tar.gz" | tar xz -C ~/tools
+          get "$github/abiosoft/colima/releases/download/v0.10.3/colima-Darwin-x86_64" -o ~/tools/bin/colima
+          get https://download.docker.com/mac/static/stable/x86_64/docker-29.10.2.tgz | tar xz -C ~/tools/bin --strip-components 1
+          get "$github/docker/compose/releases/download/v5.8.1/docker-compose-darwin-x86_64" -o ~/.docker/cli-plugins/docker-compose
+          get "$github/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.darwin-amd64" -o ~/.docker/cli-plugins/docker-buildx
+          chmod +x ~/tools/bin/* ~/.docker/cli-plugins/*
+          echo "$HOME/tools/bin" >> "$GITHUB_PATH"
+          PATH=$HOME/tools/bin:$PATH colima start --cpu 4 --memory 6
       - name: Build and start
         run: |
           nohup python3 tests/install/fake_ollama.py 11434 > ollama.log 2>&1 &
           ./install/worlds.sh --build | tee said.txt
       - name: Walk through the first steps, with an Ollama that only listens on 127.0.0.1
-        run: python3 tests/install/walk.py --pull --model qwen3.5:4b "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+        run: python3 tests/install/walk.py --patience 4 --pull --model qwen3.5:4b "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
       - name: The people's side is shut in
         run: tests/install/shut_in.sh
       - name: Stop, start again, and everybody is still there
         run: |
           ~/.augura-worlds/bin/worlds stop
           ~/.augura-worlds/bin/worlds | tee said.txt
-          python3 tests/install/walk.py --again "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+          python3 tests/install/walk.py --patience 4 --again "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
       - name: What the programs said
         if: always()
         run: |
