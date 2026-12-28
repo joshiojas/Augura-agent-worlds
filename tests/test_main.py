@@ -266,6 +266,42 @@ class FullDisk(Case):
         self.assertEqual((state["stage"], state.get("trouble")), ("living", None))
         self.assertFalse((self.folder / "old").exists())
 
+    def test_no_room_to_open_the_ledger_is_no_broken_ledger(self):
+        import resource  # Windows has none
+
+        with mock.patch.object(copies, "today", return_value="2026-05-01"):
+            copies.daily(self.folder / "copies", self.app.store, self.rooms, [])
+        self.app.stop()
+        soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_FSIZE, (soft, hard))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (20_000, hard))  # ledger.db-shm needs 32 KB
+        app = self.restart()
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+        self.assertEqual((app.state()["stage"], app.state()["trouble"]), ("setup", main.NO_ROOM))
+        self.assertFalse((self.folder / "old").exists())
+        with mock.patch.object(app.over, "wait", side_effect=[False, True]):
+            app._care()
+        self.assertEqual((app.state()["stage"], app.state().get("trouble")), ("living", None))
+
+    def test_a_broken_ledger_waits_for_room_for_the_copy(self):
+        with mock.patch.object(copies, "today", return_value="2026-05-01"):
+            copies.daily(self.folder / "copies", self.app.store, self.rooms, [])
+        self.app.stop()
+        self.app.ledger.write_text(ComingBack.NONSENSE)
+
+        def copyfile(_, target):
+            Path(target).touch()  # the empty file is there before the error is
+            raise OSError(errno.ENOSPC, "x")
+
+        with mock.patch.object(main.shutil, "copyfile", copyfile):
+            app = self.restart()
+        self.assertEqual((app.state()["stage"], app.state()["trouble"]), ("setup", main.NO_ROOM))
+        self.assertEqual(app.ledger.read_text(), ComingBack.NONSENSE)
+        with mock.patch.object(app.over, "wait", side_effect=[False, True]):
+            app._care()
+        self.assertEqual(app.state()["stage"], "living")
+        self.assertIn("the copy of 2026-05-01", app.state()["trouble"])
+
 
 class Ending(Case):
     def setUp(self):

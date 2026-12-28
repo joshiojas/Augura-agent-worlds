@@ -339,14 +339,20 @@ class App:
         for copy in sorted((self.folder / "copies").glob("20*/ledger.db"), reverse=True):
             if broken(copy):
                 continue
+            new = self.ledger.with_name("ledger.db.new")
             try:
+                shutil.copyfile(copy, new)  # nothing is put aside before there is something in its place
                 self._put_aside()
-                shutil.copyfile(copy, self.ledger)
+                new.rename(self.ledger)
                 self._open_again()
                 self.trouble = f"The ledger was broken, so the world goes on from the copy of {copy.parent.name}. " \
                                "The broken one is kept."
                 return self.life is not None
             except Exception as again:
+                new.unlink(missing_ok=True)
+                if no_room(again):  # _care() tries again
+                    self.trouble = NO_ROOM
+                    return True
                 log(f"The copy of {copy.parent.name} can't be opened either: {where(again)}")
         return False
 
