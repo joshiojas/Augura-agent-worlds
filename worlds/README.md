@@ -11,7 +11,8 @@ programming.
 
 1. Copy `chai-stall` and give the folder a new name. Small letters and dashes, like `night-train`.
 2. Change `world.yaml`, `world.md` and the people. [How to write a world](../docs/a-world.md) explains every line.
-3. Your world is on the page then, next to the others. "Check" says in plain words what doesn't fit.
+3. In the folder of the project type `./install/worlds.sh --build`. Your world is on the page then, next to the
+   others. If something doesn't fit, the page says in plain words what.
 
 ## What we learned from writing the first one
 

@@ -22,7 +22,9 @@ shop:
   vada_pav: { name: a vada pav, price: 20, energy: 18, at: stall, paid_to: sharda }
 
 jobs:                               # `again`: it comes back so many days after it was paid
-  - { what: "Find out who left the red umbrella at the stall. Hand in the name, and how you know it", pay: 50 }
+  - what: Find out who left the red umbrella at the stall. Hand in the name, and how you know it
+    pay: 50
+    answer: Meera                   # only paid when this word is in the work. Nobody gets to see it
   - { what: "Write a new price board for the stall, four short and funny lines", pay: 45, again: 6 }
   - { what: "The paan seller has his birthday tomorrow. Write four rhyming lines he can hang up", pay: 40 }
   - what: >-
@@ -33,6 +35,7 @@ jobs:                               # `again`: it comes back so many days after 
   - { what: "Write the news of the lane in three lines, as if it was read out on the radio", pay: 30, again: 2 }
   - what: Sunrise Chambers takes 37 chai a day at 10 rupees, on 26 days. Work out the bill for the month
     pay: 45
+    answer: "9620"
     again: 5
   - { what: "Give the cat on the stall's roof a name, and say in two lines why this one", pay: 25 }
   - { what: "Write a sign for the shop on the corner: closed for a wedding, open again soon", pay: 30, again: 3 }
