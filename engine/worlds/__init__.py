@@ -6,6 +6,7 @@ import time
 import unicodedata
 
 VERSION = os.environ.get("AW_VERSION") or "dev"
+PYTHONS_OWN = os.path.dirname(os.__file__)
 
 HIDDEN_SIGNS = ("Cc", "Cf", "Cs", "Zl", "Zp")
 _hidden: set[str] = set()
@@ -41,7 +42,8 @@ def where(error: BaseException) -> str:
     trace, place = error.__traceback__, ""
     while trace:
         file = trace.tb_frame.f_code.co_filename
-        if not place or "worlds" in file:
+        pythons = file.startswith(("<", PYTHONS_OWN)) and "site-packages" not in file
+        if not place or "worlds" in file or not pythons:  # a module can lie anywhere
             place = f"{os.path.basename(file)} line {trace.tb_lineno}"
         trace = trace.tb_next
     return f"{type(error).__name__} in {place}" if place else type(error).__name__

@@ -1,0 +1,27 @@
+# For a program of your own on the engine, see docs/a-module.md. The images and the one line in the README don't need this file.
+[build-system]
+requires = ["setuptools==78.1.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "augura-agent-worlds"
+description = "A small world of people who are played by an AI. The engine, as a library."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.13"
+dependencies = ["PyYAML>=6.0.3,<7", "tzdata; sys_platform == 'win32'"]
+dynamic = ["version"]
+
+[project.urls]
+Source = "https://github.com/joshiojas/Augura-agent-worlds"
+
+[tool.setuptools]
+package-dir = { "" = "engine" }
+packages = ["worlds"]
+
+[tool.setuptools.package-data]
+worlds = ["*.sql", "*.yaml"]
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }

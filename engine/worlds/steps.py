@@ -215,11 +215,10 @@ class Step:
     offer: Callable  # (moment) -> Offer, or None when it can't be done now
     act: Callable  # (moment, **fields) -> what they are told about it. Raises No
     closes: bool = False  # takes time, so it comes last, and there is only one in an answer
-    outside: Callable = (
-        None  # (out, **fields) -> result, with out.rooms, out.who, out.ahead and out.zone. Slow, so it runs before act
-    )
-    # and outside of the ledger, and act gets what came of it as result=
-    twice: bool = True  # may simply be done again after a crash in the middle of it
+    outside: Callable = None  # (out, **fields) -> result, with out.rooms, out.who, out.key, out.ahead and out.zone.
+    # Slow, so it runs before act and outside of the ledger, and act gets what came of it as result=
+    twice: bool = True  # may simply be done again after a crash in the middle of it, with the same out.key
+    read: Callable = None  # (moment, body) -> the fields for act, instead of reading them by `fields`. Raises No
 
 
 @dataclass(frozen=True)
@@ -255,6 +254,8 @@ def add(*things):
     for thing in things:
         register, key = _REGISTERS[type(thing)]
         name = getattr(thing, key)
+        if register is STEPS and name != name.strip().casefold():  # what an AI writes is looked up like that
+            raise ValueError(f"the step {name} needs a name in small letters")
         if name in register:
             raise ValueError(f"there is a {type(thing).__name__} called {name} already")
         register[name] = thing
@@ -435,6 +436,8 @@ def meant(body):
 
 def understand(m, step, body):
     """The fields of a step as the step needs them. Raises No with a sentence that says what fits."""
+    if step.read:
+        return step.read(m, body)
     fields = {}
     for name, kind in step.fields.items():
         said = body.get(name)

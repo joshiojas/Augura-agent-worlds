@@ -80,12 +80,13 @@ class Stopped(Exception):
 
 def begin(store, world, now, clock="story", zone="UTC"):
     """Writes the first rows of a world into an empty ledger. clock: "now" is the real hour, "story" the one in which
-    the story opens."""
-    if clock not in ("now", "story"):
-        raise ValueError("clock is now or story")
+    the story opens, and both stand still while nobody can think. "always" is the real hour and never waits for
+    anybody: whoever has no AI misses something, and the others go on."""
+    if clock not in ("now", "story", "always"):
+        raise ValueError("clock is now, story or always")
     tz = steps.zone_of(zone)
     today = steps.when(now, now, tz, "2000-01-01")
-    t = now if clock == "now" else steps.next_time(today, world.begins, tz)
+    t = now if clock != "story" else steps.next_time(today, world.begins, tz)
     if clock == "story" and t - now > 12 * HOUR:
         t -= 24 * HOUR
     first = steps.when(now, t, tz, "2000-01-01").date
@@ -135,7 +136,9 @@ def _open_the_story(m):
         if "what" in one:
             for who in one["knows"]:
                 facts[who] = facts.get(who, 0) + 1
-                m.db.execute("INSERT INTO fact VALUES(?,?,?)", (who, facts[who], weekdays(one["what"], m.now)))
+                m.db.execute(
+                    "INSERT INTO fact(who,n,what) VALUES(?,?,?)", (who, facts[who], weekdays(one["what"], m.now))
+                )
         else:
             sender = m.of(one["from"])  # the texts came one after the other, in the quarter of an hour before
             sender.now = earlier(m.now, min(texts * 2.5, 15) * MINUTE)
@@ -175,6 +178,24 @@ def living(store):
 
 
 class Life:
+    """Whoever builds a program of their own on this makes a class from it, with their own page() and parse(), and gives
+    it another `pace`. docs/a-module.md says what they may rely on. The rest can change with any version."""
+
+    def page(self, look, again=None):
+        """What somebody reads: (system, user, shape). look is the row, again what was wrong with their first answer and
+        how it began. Nothing is locked meanwhile, so it may take its time."""
+        with self.store.read() as db:
+            m = self.moment(db, look["who"], look["id"])
+            self.no_room[look["who"]] = talk.later(m)
+            return reads.page(m, again)
+
+    def parse(self, text):
+        """What they answered, as reads.Answer with the steps in the order in which they are done. Raises
+        reads.Garbled."""
+        answer = reads.parse(text)
+        answer.do = in_order(answer.do)
+        return answer
+
     def __init__(self, store, world, mind, rooms, now, settings):
         """now() gives the real milliseconds. settings has .limits, or ["limits"]: thoughts_a_day, tokens_a_day,
         pace."""
@@ -190,6 +211,7 @@ class Life:
             raise ValueError("; ".join(problems))
         self.zone = steps.zone_of(self.living["zone"])
         self.pace = Pace(self)
+        self.goes_on = self.living["clock"] == "always"  # time waits for nobody, and trouble is only one person's
         self.time_lock = threading.RLock()
         self.ahead, self.paused, self.frozen, self.resumed = time["ahead"], time["paused"], None, time["resumed"]
         self.last_real, self.jumped = int(now()), False
@@ -203,6 +225,7 @@ class Life:
         self.rooms_now = None  # the same rooms for the page, which would rather see nothing than wait
         self.said = {}  # when a fault was last written into the log
         self.failed = {}  # when a daily event last went wrong
+        self.no_room = {}  # the chats that weren't on somebody's page any more
         self.stopping, self.acting_now, self.idle = False, 0, threading.Condition()
         self.workers, self.clock_thread, self.wake_clock = {}, None, threading.Event()
         self._come_back(time)
@@ -257,6 +280,13 @@ class Life:
         """After a restart. A paused world stays paused, any other goes on from where it stopped."""
         with self.store.write() as db:
             db.execute("UPDATE look SET state='failed', failed='restart' WHERE state='asking'")
+            lost = db.execute(  # with a module that isn't there any more
+                "UPDATE person SET activity='up', detail='{}', until=NULL, energy_t=?, next_look=? WHERE activity NOT"
+                " IN (SELECT value FROM json_each(?)) RETURNING id",
+                (time["t"], time["t"], json.dumps(list(ACTIVITIES))),
+            ).fetchall()
+        for row in lost:
+            log(f"{row['id']} was busy with something nobody here knows any more, and is simply up again")
         self.frozen = time["t"]
         if not self.paused:
             self._thaw()
@@ -284,6 +314,8 @@ class Life:
         """So much time was not lived. Nobody lives it afterwards either."""
         m = self.moment(db)
         self.resumed = m.now.t
+        if self.goes_on and missing > 0:  # what was due comes late: every wake, and of a daily event the last one
+            return
         hours = round(abs(missing) / HOUR)
         long = f"{hours} hours" if hours > 1 else "an hour" if hours else f"{round(abs(missing) / MINUTE)} minutes"
         what = f"The world stood still for {long}" if missing > 0 else f"The clock of this computer went back by {long}"
@@ -339,7 +371,8 @@ class Life:
         with self.store.read() as db:
             people = db.execute("SELECT * FROM person").fetchall()
         away = getattr(self.mind, "away", lambda: None)()  # said now, and not when the first of them wants to think
-        if away and any(ACTIVITIES[row["activity"]].alert for row in people):  # whoever sleeps needs no AI
+        # Whoever sleeps needs no AI, and where time goes on, everybody waits for their own
+        if away and not self.goes_on and any(ACTIVITIES[row["activity"]].alert for row in people):
             self._hold("ai", away.kind, away.words, None)
             return []
         for row in people:
@@ -431,7 +464,7 @@ class Life:
             if db.execute("SELECT 1 FROM daily WHERE name=? AND date=?", (event.name, date)).fetchone():
                 return
         with self.store.write() as db:
-            db.execute("INSERT INTO daily VALUES(?,?,?)", (event.name, date, now.t))
+            db.execute("INSERT INTO daily(name,date,t) VALUES(?,?,?)", (event.name, date, now.t))
             late = due <= self.resumed and self.resumed > self.living["began_t"]
             event.act(self.moment(db, key=date), late)  # the day it was due, which can be yesterday
 
@@ -471,8 +504,9 @@ class Life:
         )
         wakes = [(one["due"], WAKES[one["reason"]]) for one in wakes if one["reason"] in WAKES]
         if not activity.alert:
-            wakes = [one for one in wakes if one[1].sleepers and activity.state == "asleep"]
-        gap = 8000 if self.early(now) else WOKEN_GAP[self.pace.name]
+            up = activity.state == "asleep" and not (self.goes_on and row["garbled"])  # not twice for an AI that is away
+            wakes = [one for one in wakes if one[1].sleepers and up]
+        gap = self.pace.woken(now)
         found = [
             (max(due, row["not_before"], 0 if wake.urgent else row["looked"] + gap), not wake.urgent)
             for due, wake in wakes
@@ -524,11 +558,11 @@ class Life:
         try:
             self.narrow = bool(getattr(self.mind, "narrow", False))  # it may have to ask Ollama, so not in the ledger
             with self.acting():
-                look, ask = self._begin(who)
+                look = self._begin(who)
             if look is None:
                 return
             if look["state"] == "asking":
-                look = self._think(look, ask)
+                look = self._think(look)
             if look is not None:
                 with self.acting():
                     if self.frozen is None or self.probe == who and not self.paused:
@@ -545,13 +579,12 @@ class Life:
             self.wake_clock.set()
 
     def _begin(self, who):
-        """(the look, the question). An answered one from before a crash or a pause comes first, and needs no
-        question."""
+        """The look, or None. An answered one from before a crash or a pause comes first, and needs no question."""
         with self.store.write() as db:
             old = db.execute("SELECT * FROM look WHERE who=? AND state IN ('asking','answered')", (who,)).fetchone()
             if old:
                 if old["state"] == "answered":
-                    return old, None
+                    return old
                 db.execute("UPDATE look SET state='failed', failed='restart' WHERE id=?", (old["id"],))
             number = db.execute("SELECT coalesce(max(n),0)+1 FROM look WHERE who=?", (who,)).fetchone()[0]
             m = self.moment(db, who, f"{who}-{number:06d}")
@@ -559,7 +592,7 @@ class Life:
             if row["activity"] == "sleep":  # somebody got them out of bed. They go back to it by themselves
                 self._out_of_bed(m, row)
             elif not ACTIVITIES[row["activity"]].alert:
-                return None, None
+                return None
             wakes = db.execute("SELECT * FROM wake WHERE who=? AND due<=? ORDER BY due", (who, m.now.t)).fetchall()
             why = list(dict.fromkeys(one["reason"] for one in wakes)) or ["time"]
             later = talk.later(m)
@@ -577,20 +610,23 @@ class Life:
                 "INSERT INTO look(id,who,n,at,t,clock,day,why,state,seen) VALUES(?,?,?,?,?,?,?,?,'asking',?)",
                 (m.key, who, number, m.now.at, m.now.t, m.now.clock, m.now.day, ",".join(why), json.dumps(seen)),
             )
-            look = db.execute("SELECT * FROM look WHERE id=?", (m.key,)).fetchone()
-            return look, reads.page(m)
+            return db.execute("SELECT * FROM look WHERE id=?", (m.key,)).fetchone()
 
     def _out_of_bed(self, m, row):
         rough = json.loads(row["detail"]).get("rough", False)
         m.finish(cut=True)
         m._be("up", m.now.t + 10 * MINUTE, {"rough": rough})
 
-    def _think(self, look, ask):
+    def _think(self, look):
         """Asks the AI, once more if the answer can't be read. Gives the answered look, or None when there is nothing
         to do."""
         who, urgent = look["who"], any(WAKES[why].urgent for why in look["why"].split(",") if why in WAKES)
-        (system, user, shape), again = ask, None
+        again = None
         for attempt in ("", "-b"):
+            with self.acting():  # what happens between the look and its page is seen twice, and never missed
+                system, user, shape = self.page(look, again)
+                if self.stopping:  # meanwhile, so nobody needs the thought any more
+                    raise Stopped()
             try:
                 thought = self.mind.think(who, look["id"] + attempt, system, user, shape, urgent=urgent)
             except Exception as trouble:  # mind.Trouble, or a fault of ours
@@ -600,14 +636,12 @@ class Life:
             with self.acting():
                 self._count(look, thought)
                 try:
-                    answer = reads.parse(thought.text)
+                    answer = self.parse(thought.text)
                 except reads.Garbled as why:
                     again = (str(why), str(thought.text))
                     if attempt:
                         self._came_to_nothing(look, "garbled", RUBBISH, None, f"garbled: {why}")
                         return None
-                    with self.store.read() as db:
-                        system, user, shape = reads.page(self.moment(db, who, look["id"]), again)
                     continue
                 self._answered()
                 return self._keep(look, answer)
@@ -631,10 +665,13 @@ class Life:
     def _keep(self, look, answer):
         """The answer is on disk before anything is done with it. From here on it is never asked again."""
         seen = json.loads(look["seen"])
+        # a text that came just before the page was written can have pushed another chat off it
+        seen["later"] += self.no_room.pop(look["who"], [])
+        seen["wakes"] = [one for one in seen["wakes"] if one[0] != "text" or one[1] not in seen["later"]]
         with self.store.write() as db:
             if not db.execute(
                 "UPDATE look SET state='answered', answer=?, feeling=?, thought=? WHERE id=? AND state='asking'",
-                (json.dumps(in_order(answer.do)), answer.feeling, answer.thought, look["id"]),
+                (json.dumps(answer.do), answer.feeling, answer.thought, look["id"]),
             ).rowcount:
                 return None
             m = self.moment(db, look["who"], look["id"])
@@ -670,17 +707,16 @@ class Life:
         self._finish(look)
 
     def _step(self, look, n, body, interrupted):
-        step = STEPS.get(str(body.get("op")).strip().casefold())
+        step, came = STEPS.get(str(body.get("op")).strip().casefold()), ()
         if step and step.outside:
-            result = self._go_out(look, n, step, body, interrupted)
-            if result is None:
+            came = self._go_out(look, n, step, body, interrupted)
+            if came is None:
                 return
-            body = {**body, "result": result[0]}
         with self.store.write() as db:
             m = self.moment(db, look["who"], f"{look['id']}-{n}")
             db.execute("SAVEPOINT step")
             try:
-                state, said = "ok", self._act(m, step, body)
+                state, said = "ok", self._act(m, step, body, *came)
             except No as no:
                 db.execute("ROLLBACK TO step")
                 state, said = "no", str(no)
@@ -690,16 +726,17 @@ class Life:
                 state, said = "no", OURS
             self._result(m, look, n, body, state, said)
 
-    def _act(self, m, step, body):
+    def _act(self, m, step, body, *came):
+        """came: what came of the slow part, if the step has one."""
         if step is None:
             raise No(f"There's no step called \"{steps.plain(str(body.get('op')), 30)}\".")
         if not ACTIVITIES[m.row()["activity"]].alert:
             raise No("It was too late for that.")
         fields = steps.understand(m, step, body)
-        return step.act(m, **fields, result=body["result"]) if step.outside else step.act(m, **fields)
+        return step.act(m, **fields, result=came[0]) if came else step.act(m, **fields)
 
     def _result(self, m, look, n, body, state, said):
-        written = json.dumps({key: value for key, value in body.items() if key != "result"})[:4000]
+        written = json.dumps(body)[:4000]
         m.db.execute(
             "INSERT INTO step(look,n,op,body,state,said,shows,at,t,clock) VALUES(?,?,?,?,?,?,?,?,?,?) "
             "ON CONFLICT DO UPDATE SET state=excluded.state, said=excluded.said, shows=excluded.shows",
@@ -726,27 +763,37 @@ class Life:
                 self._result(m, look, n, body, "cut_off", CUT_OFF)
                 return None
             try:
-                if not self.rooms or not step.offer(m) and step.op != "read_note":
-                    raise No("You can't do that here.")
+                if not interrupted:  # what may have been done out there before the crash is done to its end
+                    if not ACTIVITIES[m.row()["activity"]].alert:
+                        raise No("It was too late for that.")
+                    same_dice = self.moment(db, look["who"], look["id"])  # as when it was offered
+                    if not (step.offer(same_dice) or self.rooms and step.op == "read_note"):
+                        raise No("You can't do that here.")
                 fields = steps.understand(m, step, body)
             except No as no:
                 self._result(m, look, n, body, "no", str(no))
                 return None
+            except Exception:
+                self.fault(f"The step {step.op} of {look['who']} went wrong")
+                self._result(m, look, n, body, "no", OURS)
+                return None
             self._result(m, look, n, body, "started", "")
         try:
-            return (step.outside(self._outside(look["who"]), **fields),)
+            return (step.outside(self._outside(look["who"], f"{look['id']}-{n}"), **fields),)
         except No as no:
             words = str(no)
         except Exception as trouble:  # rooms.RoomTrouble has words of its own
             words = getattr(trouble, "words", None)
             if words is None:
-                self.fault(f"The room of {look['who']} had a fault")
+                self.fault(f"The step {step.op} of {look['who']} went wrong")
         with self.store.write() as db:
             self._result(self.moment(db, look["who"]), look, n, body, "no", words or OURS)
         return None
 
-    def _outside(self, who):
-        return SimpleNamespace(rooms=self.rooms, who=who, ahead=self.t() - int(self.real()), zone=self.living["zone"])
+    def _outside(self, who, key):
+        """key is the same when it's done again after a crash, so whoever is asked out there can notice."""
+        ahead = self.t() - int(self.real())
+        return SimpleNamespace(rooms=self.rooms, who=who, key=key, ahead=ahead, zone=self.living["zone"])
 
     def _finish(self, look):
         """The look is over. When is the next one?"""
@@ -766,8 +813,9 @@ class Life:
 
     # == When it doesn't work ==
 
-    def _give_up(self, look, why, pressing, wait=MINUTE):
-        """This look came to nothing. pressing: what had woken them still does, a little later."""
+    def _give_up(self, look, why, pressing, wait=MINUTE, until=None):
+        """This look came to nothing. pressing: what had woken them still does, a little later. until: the real time
+        from which another try is worth it, if their AI has said so."""
         with self.store.write() as db:
             if not db.execute(
                 "UPDATE look SET state='failed', failed=? WHERE id=? AND state='asking'", (why[:300], look["id"])
@@ -779,7 +827,8 @@ class Life:
             bad = db.execute(
                 "UPDATE person SET garbled=garbled+1 WHERE id=? RETURNING garbled", (look["who"],)
             ).fetchone()[0]
-            wait = min(30 * MINUTE, wait * 2 ** min(bad - 1, 8))
+            wait = (5000 if until else wait) * 2 ** min(bad - 1, 9)  # longer each time, also if it always says "soon"
+            wait = min(30 * MINUTE, max(wait, int((until or 0) - self.real())))
             db.execute(
                 "UPDATE person SET not_before=?, next_look=coalesce(next_look,?) WHERE id=?",
                 (m.now.t + wait, m.now.t + max(wait, self.pace.least()), look["who"]),
@@ -794,7 +843,7 @@ class Life:
                     "SELECT * FROM look WHERE who=? AND state IN ('asking','answered')", (who,)
                 ).fetchone()
             if look and look["state"] == "asking":
-                self._give_up(look, "fault", pressing=False)
+                self._give_up(look, "fault", pressing=True)
             elif look:
                 with self.store.write() as db:
                     db.execute("UPDATE look SET state='failed', failed='fault' WHERE id=?", (look["id"],))
@@ -822,6 +871,9 @@ class Life:
 
     def _came_to_nothing(self, look, kind, words, again_at, why):
         """Now and then that happens. Three in a row, or a trouble that everybody has, and the world stands still."""
+        if self.goes_on:  # only this one waits. Their row stays, so no question ever gets the id of another
+            self._give_up(look, why, pressing=kind != "garbled", until=again_at)
+            return
         self.missed += 1
         self.slow = kind == "slow"
         if kind in ("gone", "sign_in", "limit") or self.held or self.missed >= MISSES:
@@ -997,6 +1049,10 @@ class Pace:
 
     def least(self):
         return LEAST_GAP[self.name]
+
+    def woken(self, now):
+        """Milliseconds from somebody's last look to the next, when something wakes them that isn't urgent."""
+        return 8000 if self.life.early(now) else WOKEN_GAP[self.name]
 
     def share(self, now):
         return 0.95 if self.life.early(now) else FAST[self.name]

@@ -52,16 +52,26 @@ class Rooms:
     def files(self, who: str) -> list[dict]: ...            # name, bytes, changed (ms)
     def read(self, who: str, name: str) -> str: ...
     def write(self, who: str, name: str, text: str) -> None: ...
-    def run(self, who: str, command: str, seconds: int = 20) -> Ran: ...
+    def run(self, who: str, command: str, seconds: int = 20, ahead: int = 0, zone: str = "UTC") -> Ran: ...
+                                                            # ahead: how far the world's clock is before the real one (ms)
     def close_room(self, who: str) -> None: ...              # deletes it
 class RoomTrouble(Exception): words: str                     # can be shown to a person as it is
 
 # life.py
 class Life:
-    def __init__(self, store, world, mind, rooms, now, settings): ...
+    def __init__(self, store, world, mind, rooms, now, settings): ...    # rooms may be None
+    def page(self, look, again=None) -> tuple[str, str, dict]: ...       # what somebody reads. Nothing is locked meanwhile
+    def parse(self, text: str) -> reads.Answer: ...                      # what they answered, or reads.Garbled
+    pace: Pace                                                           # how often people look up
     def start(self) -> None: ...        # workers and clock
     def stop(self) -> None: ...         # returns when nobody is in the middle of a step
 ```
+
+Whoever builds on the engine may rely on `page`, `parse`, `pace` and on what stands in [a module](a-module.md).
+
+**The ledger grows.** `schema.sql` and its version 1 stay as they were released. What the engine needs besides goes into
+`GROWN["worlds"]` in `store.py`, one text behind the other, and runs once in every ledger. It only adds, and every `INSERT` names its
+columns, because the version before must still get along with the ledger when an update is taken back.
 
 What stands on a page is decided in `steps.offers()` and `reads.page()`:
 

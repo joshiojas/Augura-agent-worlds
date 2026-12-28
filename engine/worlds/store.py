@@ -3,18 +3,21 @@
 with store.write() as db:           one writer at a time, all of it or nothing. Nothing slow belongs in here
     record(db, when, "rent-raju-2026-05-04", "rent", {"purse:raju": -60, "outside:rent": 60}, "Rent for the night.")
 with store.read() as db:            one moment of the ledger. Never waits for a writer
+tables("kitty", "CREATE TABLE kitty_share(...) STRICT")              what a module remembers, said when it's imported
 """
 
 from contextlib import contextmanager
 import errno
 import json
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import threading
 
 SCHEMA = Path(__file__).with_name("schema.sql")
-VERSION = 1
+VERSION = 1  # and it stays 1, and schema.sql as it is. What is new goes into GROWN, so an older program still opens it
+GROWN = {"worlds": []}  # name -> [sql], what came after schema.sql and what modules add. See tables()
 ROOM = 5_000_000  # bytes on the disk, or it still counts as full
 NO_ROOM = (
     "The disk is full, so everything stands still here. Make some room on this computer, and it goes on by itself."
@@ -29,6 +32,26 @@ def no_room(error):
     """Did this go wrong because the disk is full?"""
     error = error.__cause__ or error
     return getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_FULL or getattr(error, "errno", 0) == errno.ENOSPC
+
+
+def tables(name, *sql):
+    """The tables of a module, each with `name_` in front. Every text runs once in every ledger, in this order, whole or
+    not at all. One that has run anywhere is never changed again: what is new is one more text behind it. They only add,
+    so that yesterday's version still gets along with the ledger."""
+    if name in GROWN:
+        raise ValueError(f"there are tables of {name} already")
+    GROWN[name] = list(sql)
+
+
+def _statements(sql):
+    """One after the other. sqlite3 runs a whole text at once only by ending the write it belongs to."""
+    one = ""
+    for piece in re.split("(?<=;)", sql):
+        one += piece
+        if sqlite3.complete_statement(one):
+            yield one
+            one = ""
+    yield one  # the last one needs no semicolon, and nothing or a comment does no harm
 
 
 class Store:
@@ -56,12 +79,26 @@ class Store:
 
     def _prepare(self):
         found = self._writer.execute("PRAGMA user_version").fetchone()[0]
-        if found == VERSION:
-            return
-        if found or self._writer.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
-            self._writer.close()
-            raise WrongLedger(f"{self.path} was written by another version of the program.")
-        self._writer.executescript(f"BEGIN; {SCHEMA.read_text()}; PRAGMA user_version={VERSION}; COMMIT;")
+        if found != VERSION:
+            if found or self._writer.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
+                self._writer.close()
+                raise WrongLedger(f"{self.path} was written by another version of the program.")
+            self._writer.executescript(f"BEGIN; {SCHEMA.read_text()}; PRAGMA user_version={VERSION}; COMMIT;")
+        self._grow()
+
+    def _grow(self):
+        """What this ledger doesn't have yet, all of it or nothing. Another program that opens it now waits meanwhile."""
+        with self.write() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS grown(name TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(name,n)) STRICT,"
+                " WITHOUT ROWID"
+            )
+            for name, texts in GROWN.items():
+                had = db.execute("SELECT count(*) FROM grown WHERE name=?", (name,)).fetchone()[0]
+                for n, sql in enumerate(texts[had:], had):
+                    for statement in _statements(sql):
+                        db.execute(statement)
+                    db.execute("INSERT INTO grown(name,n) VALUES(?,?)", (name, n))
 
     @contextmanager
     def write(self):
@@ -141,7 +178,7 @@ def get(db, key, otherwise=None):
 
 def put(db, key, value):
     db.execute(
-        "INSERT INTO meta VALUES(?,?) ON CONFLICT DO UPDATE SET value=excluded.value",
+        "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT DO UPDATE SET value=excluded.value",
         (key, json.dumps(value, ensure_ascii=False)),
     )
 
@@ -172,9 +209,12 @@ def record(db, when, key, what, lines, words):
     ).lastrowid
     for account, coins in lines.items():
         after = balance(db, account) + coins
-        db.execute("INSERT INTO balance VALUES(?,?) ON CONFLICT DO UPDATE SET coins=excluded.coins", (account, after))
         db.execute(
-            "INSERT INTO line VALUES(?,?,?,?,?)",
+            "INSERT INTO balance(account,coins) VALUES(?,?) ON CONFLICT DO UPDATE SET coins=excluded.coins",
+            (account, after),
+        )
+        db.execute(
+            "INSERT INTO line(entry,account,coins,after,words) VALUES(?,?,?,?,?)",
             (entry, account, coins, after, words if isinstance(words, str) else words.get(account, what)),
         )
     return True

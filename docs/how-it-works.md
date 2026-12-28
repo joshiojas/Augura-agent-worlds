@@ -63,8 +63,9 @@ back, with `gemma4:12b` after every second thought. That one thought takes some 
 | `rooms/` | The program that keeps the rooms |
 | `worlds/` | The worlds you can start. [How to write one](a-world.md) |
 | `install/` | The script that starts everything, and the list of containers |
+| `examples/` | A module to look at. Nothing in here is loaded by itself |
 
 ## What is new for the engine is a register
 
 Steps, reasons to wake, parts of the page a person reads, daily events and the things the watcher can do are each one table to which a
-module adds its own. A world with code of its own, which this version can't load yet, will add to the same tables.
+module adds its own. You can write one yourself: [how to write a module](a-module.md). A world folder stays text and never brings code.
