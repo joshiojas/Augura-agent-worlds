@@ -16,7 +16,7 @@ The first world is a chai stall in a lane of Mumbai. Five people, a red umbrella
 1. **Docker**, version 28 or newer. On a Mac or Windows that is [Docker Desktop](https://docs.docker.com/get-started/get-docker/), free for
    personal use. For a Mac there are two: "About This Mac" in the Apple menu says whether yours has an Apple chip or one from Intel, and
    how much memory. Open Docker once, agree to its terms, and wait until it says that it is running. The world itself installs nothing.
-2. **About 5 GB of free disk space** and 8 GB of memory. With an AI on your own computer it needs more of both, see below.
+2. **About 3 GB of free disk space** and 8 GB of memory. With an AI on your own computer it needs more of both, see below.
 3. **An AI that plays the people.** Choose one of three. You can change your mind later on the page.
 
 | | What you do | What it costs | Who sees what the people say |
@@ -30,33 +30,31 @@ on a computer with 8 GB a key is the better choice.
 
 ## Start it
 
-There is no finished release to download yet. Until there is one, your computer builds the three programs itself. That takes a few minutes, once.
-
 **On a Mac or Linux:** open the terminal. On a Mac press Command and the space bar, type `terminal` and press Enter. Copy this line into the
 window that opens (Command and V), and press Enter:
 
 ```sh
-curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.tar.gz | tar xzf - && ./Augura-agent-worlds-main/install/worlds.sh --build
+curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/releases/latest/download/worlds.sh | sh
 ```
 
-**On Windows:** open PowerShell from the start menu, paste these three lines and press Enter:
+**On Windows:** open PowerShell from the start menu, paste this line and press Enter:
 
 ```powershell
-irm https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.zip -OutFile worlds.zip
-Expand-Archive worlds.zip . -Force
-powershell -ExecutionPolicy Bypass -File Augura-agent-worlds-main\install\worlds.ps1 build
+irm https://github.com/joshiojas/Augura-agent-worlds/releases/latest/download/worlds.ps1 | iex
 ```
 
-**What you should see.** It says "Building 'world'...", and Docker shows what it is doing. Then it says "Starting...", and:
+**What you should see.** It fetches about 190 MB, and Docker shows how far it is. Then it says "Starting...", and:
 
 ```
   The page of your world: http://127.0.0.1:8717/#...
   The link is for one browser and ten minutes. A new one: ~/.augura-worlds/bin/worlds
 ```
 
-The page opens by itself. If it doesn't, copy the link into your browser. You can begin while the other two programs are still being built, but
-leave the terminal open until it says "Everybody has moved in". A fresh link stands above that. The folder `Augura-agent-worlds-main` can go
-then, unless you want to [make a world of your own](#make-your-own-world) in it.
+The page opens by itself. If it doesn't, copy the link into your browser. You can begin while the other two programs are still being fetched,
+but leave the terminal open until it says "Everybody has moved in". A fresh link stands above that.
+
+**You'd rather build it yourself?** The first and the third step of [how to write a world](docs/a-world.md) do that. It takes a few minutes
+and 2 GB more.
 
 **On the page:**
 
@@ -90,15 +88,13 @@ but you can leave them a note, money or a job.
 `~/.augura-worlds/bin/worlds` is the command, on Windows `~\.augura-worlds\bin\worlds`. Type it into the terminal and press Enter. When
 the world starts for the first time, it ends with a line you can paste to make that just `worlds`. From here on we write it like that.
 
-Until there is a release, starting it again as you did the first time brings the newest version. Everybody stays.
-
 | | |
 | --- | --- |
 | `worlds` | Start, or open the page again |
 | `worlds stop` | Everybody sleeps, nothing is lost |
 | `worlds status` | What is running |
 | `worlds logs` | What the programs say |
-| `worlds update` | Get the newest release, once there is one. If it doesn't start, the old one comes back with everything as it was |
+| `worlds update` | Get the newest release. Everybody stays. If it doesn't start, the old one comes back with everything as it was |
 | `worlds claude` | Let the people think with your own Claude Code. `worlds claude off` signs out and ends that |
 | `worlds remove` | Delete the people, the keys, the programs and the folder. Docker and Ollama stay, they are yours. So do the models in Ollama, what Docker kept from building (`docker builder prune` deletes that), and the line that made the command short |
 
@@ -145,7 +141,7 @@ internet, and Docker had Python and Node.js there already.
 | | |
 | --- | --- |
 | From the line to the page, everything built there | 9 seconds. After one minute everybody had moved in |
-| To fetch, once there is a release | 48 MB before the page opens, 187 MB in all |
+| To fetch | 48 MB before the page opens, 187 MB in all |
 | On the disk | About 1 GB for the three programs, and about 2 GB more for building them |
 | Memory while people live | About 750 MB, nearly all of it for OpenClaw. An AI on your own computer needs its own on top |
 
