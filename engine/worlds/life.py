@@ -41,6 +41,7 @@ HELD_FIRST, HELD_MOST = 20 * 1000, 3 * MINUTE  # how long to leave an AI alone t
 MISSES = 3  # so many thoughts in a row that came to nothing, and the world stands still
 FOR_ALL = ("gone", "sign_in", "limit", "busy")  # troubles that have nothing to do with whose thought it was
 RUBBISH = "The AI answers, but nobody here can make sense of it. Perhaps another model does better."
+DAILY_AGAIN = 10 * MINUTE  # until a daily event that went wrong is tried once more
 KEPT = 14 * 24 * HOUR  # how long the ledger keeps what nobody can see any more
 LONGEST_SLEEP = 16 * HOUR  # whoever would sleep longer was put to bed by another clock
 OURS = "That went wrong here, and it wasn't your doing."
@@ -201,6 +202,7 @@ class Life:
         self.narrow = False  # whether a small AI thinks here, which gets a shorter page. Read before each look
         self.rooms_now = None  # the same rooms for the page, which would rather see nothing than wait
         self.said = {}  # when a fault was last written into the log
+        self.failed = {}  # when a daily event last went wrong
         self.stopping, self.acting_now, self.idle = False, 0, threading.Condition()
         self.workers, self.clock_thread, self.wake_clock = {}, None, threading.Event()
         self._come_back(time)
@@ -406,28 +408,32 @@ class Life:
 
     def _daily(self, now):
         for event in DAILY.values():
-            minute = event.minute(self.world)
-            if minute is None:
+            if 0 <= now.t - self.failed.get(event.name, 0) < DAILY_AGAIN:
                 continue
-            due = steps.next_time(
-                steps.when(now.at, now.t - 24 * HOUR, self.zone, self.living["first_date"]), minute, self.zone
-            )
-            due = due if due <= now.t else due - 24 * HOUR
-            if due <= self.living["began_t"]:
-                continue
-            date = steps.when(now.at, due, self.zone, self.living["first_date"]).date
-            with self.store.read() as db:
-                if db.execute("SELECT 1 FROM daily WHERE name=? AND date=?", (event.name, date)).fetchone():
-                    continue
             try:
-                with self.store.write() as db:
-                    db.execute("INSERT INTO daily VALUES(?,?,?)", (event.name, date, now.t))
-                    late = due <= self.resumed and self.resumed > self.living["began_t"]
-                    event.act(self.moment(db, key=date), late)  # the day it was due, which can be yesterday
-            except Exception:  # noted all the same, or it would fail again every second
+                self._once_a_day(event, now)
+            except Exception:  # nothing of it was done or noted, so it's tried again until the next one is due
                 self.fault(f"The daily event {event.name} went wrong")
-                with self.store.write() as db:
-                    db.execute("INSERT INTO daily VALUES(?,?,?) ON CONFLICT DO NOTHING", (event.name, date, now.t))
+                self.failed[event.name] = now.t
+
+    def _once_a_day(self, event, now):
+        minute = event.minute(self.world)
+        if minute is None:
+            return
+        due = steps.next_time(
+            steps.when(now.at, now.t - 24 * HOUR, self.zone, self.living["first_date"]), minute, self.zone
+        )
+        due = due if due <= now.t else due - 24 * HOUR
+        if due <= self.living["began_t"]:
+            return
+        date = steps.when(now.at, due, self.zone, self.living["first_date"]).date
+        with self.store.read() as db:
+            if db.execute("SELECT 1 FROM daily WHERE name=? AND date=?", (event.name, date)).fetchone():
+                return
+        with self.store.write() as db:
+            db.execute("INSERT INTO daily VALUES(?,?,?)", (event.name, date, now.t))
+            late = due <= self.resumed and self.resumed > self.living["began_t"]
+            event.act(self.moment(db, key=date), late)  # the day it was due, which can be yesterday
 
     # == Who may look up now ==
 
@@ -781,6 +787,8 @@ class Life:
 
     def _quietly_give_up(self, who):
         try:
+            if (held := self.held) and self.probe == who:  # they tried for all of us, so all wait longer
+                self._hold(held["why"], held["kind"], held["words"], None)
             with self.store.read() as db:
                 look = db.execute(
                     "SELECT * FROM look WHERE who=? AND state IN ('asking','answered')", (who,)
@@ -794,6 +802,9 @@ class Life:
                         "UPDATE person SET not_before=?, next_look=? WHERE id=?",
                         (self.t() + MINUTE, self.t() + self.pace.least(), who),
                     )
+            else:  # the look couldn't even begin, and in a second it couldn't either
+                with self.store.write() as db:
+                    db.execute("UPDATE person SET not_before=? WHERE id=?", (self.t() + MINUTE, who))
         except Exception:
             self.fault(f"A look of {who} couldn't even be given up")
 
@@ -823,7 +834,7 @@ class Life:
                 return
         wait = MINUTE  # it may have been their page, so that somebody else tries next
         if kind == "busy":
-            wait = min(max(20 * 1000, (again_at or 0) - int(self.real())), HELD_MOST)
+            wait = int(min(max(20 * 1000, (again_at or 0) - int(self.real())), HELD_MOST))  # speak.ms() isn't whole
         self._give_up(look, why, pressing=kind in ("busy", "slow"), wait=wait)
 
     def _hold(self, why, kind, words, again_at):
@@ -833,7 +844,7 @@ class Life:
             tries = self.held["tries"] + 1 if self.held else 1
             wait = min(HELD_MOST, HELD_FIRST * 2 ** min(tries - 1, 8))
             now = int(self.real())
-            until = max(again_at, now + 5000) if again_at else now + wait
+            until = max(again_at, now + 5000) if again_at and again_at > now else now + wait  # over already is no time
             self.held = {"why": why, "kind": kind, "words": words, "until": until, "tries": tries}
             self.probe = None
             if self.frozen is None:
