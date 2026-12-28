@@ -1,11 +1,10 @@
 // Everybody's phones. One can read along in all of them, and nobody in there knows it.
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../bits.tsx'
-import { dayOf } from '../clock.ts'
 import { askOlder } from '../live.ts'
-import { chatName, useNames } from '../names.tsx'
+import { chatName, useNames, type Known } from '../names.tsx'
 import { Face } from '../people/face.tsx'
-import type { Chat, Message, Person, Picture } from '../types.ts'
+import type { Chat, Message, Picture } from '../types.ts'
 import { listed } from '../words.ts'
 
 const read = new Map<string, number>() // the newest message somebody has seen in a chat, as long as the page is open
@@ -14,7 +13,7 @@ const Faces = ({ who }: { who: readonly string[] }) => {
   const { person, world } = useNames()
   const people = who
     .map(person)
-    .filter((one): one is Person => Boolean(one))
+    .filter((one): one is Known => Boolean(one))
     .slice(0, 3)
   return (
     <span className={`faces faces-${people.length}`}>
@@ -33,7 +32,7 @@ export function ChatList({ picture }: { picture: Picture }) {
   return (
     <div className="scroll" tabIndex={0} role="region" aria-label="Chats">
       <p className="quiet intro">You can read along everywhere. They don't know.</p>
-      {!loud.length && <p className="empty">No texts yet. The first one never takes long.</p>}
+      {!loud.length && <p className="empty">No texts yet.</p>}
       <ul className="chat-list">
         {loud.map((chat) => {
           const newest = chat.messages.at(-1) as Message
@@ -98,13 +97,9 @@ const Bubble = memo(function Bubble({
 
 export function ChatView({
   chat,
-  picture,
-  heard,
   onBack,
 }: {
   chat: Chat
-  picture: Picture
-  heard: number
   onBack: () => void
 }) {
   const { person, open, tint } = useNames()
@@ -148,7 +143,7 @@ export function ChatView({
     }
   }
   const pair = chat.who.length === 2
-  const members = chat.who.map(person).filter((one): one is Person => Boolean(one))
+  const members = chat.who.map(person).filter((one): one is Known => Boolean(one))
   let day = 0
   return (
     <div className="pane">
@@ -192,7 +187,7 @@ export function ChatView({
         {!messages.length && <p className="empty">Nothing in here yet.</p>}
         <ol className="bubbles">
           {messages.map((message, i) => {
-            const its = dayOf(message.at, picture, heard)
+            const its = message.day
             const turned = its !== day
             day = its
             return [

@@ -52,6 +52,14 @@ class Folder(Room):
         self.assertTrue(made.all_know(["ida", "bruno", "lena"]))
         self.assertEqual(made.jobs[1].again, 1)
 
+    def test_the_right_answer_of_a_job(self):
+        for said, kept in (("Otto", ("Otto",)), ("[Otto, 9620]", ("Otto", "9620")), ("9620", ("9620",))):
+            with self.subTest(said=said):
+                self.change("world.yaml", "pay: 9", f"pay: 9, answer: {said}")
+                made, problems = world.read(self.world)
+                self.assertEqual((problems, made.hints, made.jobs[0].answer), ([], (), kept))
+                self.change("world.yaml", f"pay: 9, answer: {said}", "pay: 9")
+
     def test_every_world_in_the_repository_can_be_started(self):
         for card in world.cards(WORLDS):
             self.assertEqual(card["problems"], [], card["id"])
@@ -77,6 +85,9 @@ class Folder(Room):
             ("canal: { name: the canal }", "canal: { name: the kiosk }", "two called"),
             ("jobs:", "jobs: 5\nthings:", "world.yaml, jobs: this has to be a list"),
             ("jobs:", "jobs: [5]\nthings:", "jobs, number 1"),
+            ("pay: 9", "pay: 9, answer: []", "jobs, number 1, answer: write a word"),
+            ("pay: 9", "pay: 9, answer: [Otto, [Karl]]", "jobs, number 1, answer: write a word"),
+            ("pay: 9", 'pay: 9, answer: "?!"', "jobs, number 1, answer: write a word"),
         ):
             with self.subTest(new=new):
                 self.wrong("world.yaml", old, new, *words)
@@ -140,6 +151,16 @@ class Folder(Room):
         soul.write_text("fine")
         (self.world / "people/ida/../../people/BAD NAME").mkdir()
         self.assertIn("small letters", self.problems()[0])
+
+    def test_a_file_that_can_not_be_read_is_the_only_thing_to_talk_about(self):
+        for file in ("world.yaml", "people/ida/person.yaml"):
+            path = self.world / file
+            before = path.read_text(encoding="utf-8")
+            path.write_text(before.replace("  ", "\t"), encoding="utf-8")
+            problems = self.problems()
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("There is a tab, and only spaces can stand there.", problems[0])
+            path.write_text(before, encoding="utf-8")
 
     def test_yaml_that_wants_to_hurt(self):
         for text, word in (

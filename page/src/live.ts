@@ -24,7 +24,8 @@ export interface Source {
   older(chat: string, before: number): Promise<Message[]>
 }
 
-const GONE = "The program behind this page doesn't answer. Is Docker still running? This page keeps trying by itself."
+const GONE = "The program behind this page doesn't answer. Is Docker still running? Try again when it is back."
+const LATE = 'That took too long. Look whether it was done before you try again.'
 const PATIENCE = 10_000 // how long a question may take
 const QUIET = 45_000 // so long without a word, and it asks by hand
 const HIDDEN = 120_000 // so long out of sight, and the stream is closed. A browser has only six of them for one address
@@ -152,6 +153,7 @@ export function engine(): Source {
   const begin = async () => {
     const key = takeKey(window.location, window.history)
     if (key) {
+      why = ''
       try {
         await post('/api/enter', { key })
       } catch (error) {
@@ -160,6 +162,11 @@ export function engine(): Source {
       }
     }
     await check()
+  }
+
+  /** A new link in the address bar of an open page changes only what stands behind the #, and nothing is loaded. */
+  const turned = () => {
+    if (/^#[^/]/.test(window.location.hash)) void begin()
   }
 
   return {
@@ -173,6 +180,7 @@ export function engine(): Source {
       window.addEventListener('online', wake)
       window.addEventListener('focus', wake)
       window.addEventListener('pageshow', wake)
+      window.addEventListener('hashchange', turned)
       return () => {
         listeners.delete(changed)
         if (listeners.size) return
@@ -182,6 +190,7 @@ export function engine(): Source {
         window.removeEventListener('online', wake)
         window.removeEventListener('focus', wake)
         window.removeEventListener('pageshow', wake)
+        window.removeEventListener('hashchange', turned)
       }
     },
     async act(what) {
@@ -195,7 +204,7 @@ export function engine(): Source {
           return { ok: false, words: error.message || 'The door is locked. Start the world again from the terminal.' }
         }
         void check()
-        return { ok: false, words: error instanceof TypeError || isTimeout(error) ? GONE : (error as Error).message }
+        return { ok: false, words: isTimeout(error) ? LATE : error instanceof TypeError ? GONE : (error as Error).message }
       }
     },
     async person(who) {

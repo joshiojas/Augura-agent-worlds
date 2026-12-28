@@ -69,7 +69,7 @@ def main() -> None:
     if words[0] == "--version":
         said = "Docker version 29.1.0, build abc"
     elif words[0] == "version":
-        said = "29.1.0"
+        said = os.environ.get("FAKE_ENGINE", "Engine containerd runc ") if "Components" in call else "29.1.0"
     elif words[0] == "info":
         said = "linux" if "OSType" in call else os.environ.get("FAKE_SYSTEM", "Ubuntu 24.04 LTS")
     elif words[:2] == ["compose", "version"]:
@@ -88,6 +88,10 @@ def main() -> None:
     elif words[0] == "run" and "compose" in words:
         command = [sys.executable, str(ENGINE), *words[words.index("compose") + 1:]]
         said = subprocess.run(command, capture_output=True, text=True, check=True).stdout.rstrip("\n")
+    elif words[:2] == ["container", "ls"]:
+        said = "\n".join(has["running"].values() if "{{.Image}}" in call else has["running"])
+    elif words[:2] == ["container", "rm"]:
+        has["running"] = {}
     elif words[0] == "inspect":
         said = "0" if "RestartCount}}" in words[2] and "Status" not in words[2] else "running 0 healthy"
     (FAKE / "has.json").write_text(json.dumps(has))

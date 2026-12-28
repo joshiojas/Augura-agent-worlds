@@ -12,7 +12,7 @@ goes out.
 
 from . import jobs
 from .steps import No, plain
-from .store import record
+from .store import NO_ROOM, no_room, record
 
 ASKS = {}
 LETTERS, COINS = 500, 1_000_000
@@ -33,7 +33,12 @@ def do(app, body):
     name = body.get("do") if isinstance(body, dict) else None
     if not isinstance(name, str) or name not in ASKS:
         raise No("The page asked for something this version doesn't know. Load the page again.")
-    return ASKS[name](app, body)
+    try:
+        return ASKS[name](app, body)
+    except Exception as error:
+        if no_room(error):
+            raise No(NO_ROOM) from None
+        raise
 
 
 # == Reading what came ==
@@ -132,7 +137,7 @@ def note(app, body):
         m.wake(who, "note", 1, str(m.now.at))
         m.event("you", f"You left {m.name(who)} a note{f', signed {sender}' if sender else ''}.", to=who, said=words)
     life.wake_clock.set()
-    return f"{life.world.people[who].name} will find it in a moment."
+    return f"{life.world.people[who].name} finds it the next time they look up."
 
 
 @ask("gift")

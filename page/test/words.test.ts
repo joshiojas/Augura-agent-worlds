@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago, clockOf, dayOf, minuteNow, minutesOf, partOfDay } from '../src/clock.ts'
+import { ago, clockOf, minuteNow, minutesOf, partOfDay } from '../src/clock.ts'
 import { split } from '../src/names.tsx'
 import { picture } from '../src/sample.ts'
 import { listed, mentions, money, plural, roughly, seconds, sentence, size } from '../src/words.ts'
@@ -24,9 +24,9 @@ describe('numbers in words', () => {
     ])
     expect([seconds(0.4), seconds(6.44), seconds(75), seconds(200), seconds(null)]).toEqual([
       'less than a second',
-      '6.4 seconds',
-      '75 seconds',
-      '3 minutes',
+      'about 6.4 seconds',
+      'about 75 seconds',
+      'about 3 minutes',
       '',
     ])
     expect([size(214), size(5300), size(2_400_000)]).toEqual(['214 bytes', '5 KB', '2.4 MB'])
@@ -107,12 +107,6 @@ describe('the clock of the world', () => {
   it("believes the engine when this computer's clock is wrong", () => {
     expect(clockOf(minuteNow({ ...seen, clock_ahead: 0 }, now, now + 60_000))).toBe('23:59')
     expect(clockOf(minuteNow({ ...seen, zone: 'Nowhere/Land' }, now, now + 60_000))).toBe('23:59')
-  })
-  it('knows on which day something was', () => {
-    const third = { ...seen, day: 3 }
-    expect(dayOf(now, third, now)).toBe(3)
-    expect(dayOf(now - 25 * 3_600_000, third, now)).toBe(2)
-    expect(dayOf(now - 90 * 3_600_000, third, now)).toBe(1)
   })
   it('says how long ago something was', () => {
     expect([ago(now, now), ago(now - 60_000, now), ago(now - 7_300_000, now), ago(null, now)]).toEqual([

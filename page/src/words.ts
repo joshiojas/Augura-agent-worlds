@@ -34,9 +34,9 @@ export function listed(names: readonly string[]): string {
 export function seconds(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return ''
   if (n < 1) return 'less than a second'
-  if (n < 10) return `${n.toFixed(1).replace(/\.0$/, '')} seconds`
-  if (n < 90) return `${Math.round(n)} seconds`
-  return `${Math.round(n / 60)} minutes`
+  if (n < 10) return `about ${n.toFixed(1).replace(/\.0$/, '')} seconds`
+  if (n < 90) return `about ${Math.round(n)} seconds`
+  return `about ${Math.round(n / 60)} minutes`
 }
 
 export function size(bytes: number): string {
@@ -60,6 +60,12 @@ export function mentions(text: string, name: string): boolean {
     }
   }
   return false
+}
+
+/** A name for a small place: "Anna-Magdalena" for Anna-Magdalena Wittgenstein. */
+export function short(name: string): string {
+  const [first = name] = name.length > 14 ? name.split(/\s+/) : [name]
+  return first.length > 16 ? `${first.slice(0, 15)}…` : first
 }
 
 /** Ends with a full stop, so that something can follow. */

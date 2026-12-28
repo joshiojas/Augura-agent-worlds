@@ -5,6 +5,7 @@ It runs in sh and bash. AW_TEST_SHELLS names others: AW_TEST_SHELLS="dash,bash -
 
 import json
 import os
+import pty
 import re
 import shutil
 import stat
@@ -37,7 +38,7 @@ class World:
         folder = tempfile.TemporaryDirectory()
         test.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.home, self.bin, self.fake = (self.root / name for name in ("home", "bin", "fake"))
+        self.home, self.bin, self.fake = (self.root / name for name in ("Zoë O'Brien", "bin", "fake"))
         for made in (self.home, self.bin, self.fake):
             made.mkdir()
         self.shell = [shutil.which(shell[0]), *shell[1:]]
@@ -60,6 +61,10 @@ class World:
     def system(self, name: str, release: str = "1") -> None:
         self.program("uname", f'case "$1" in -r) echo {release} ;; -m) echo arm64 ;; *) echo {name} ;; esac')
 
+    def docker_first(self, text: str) -> None:
+        """What happens before the pretend Docker gets the call."""
+        self.program("docker", text + "\n" + (self.bin / "docker").read_text().split("\n", 1)[1])
+
     def fetches(self, word: str, file: Path) -> None:
         """An internet with one file in it, for addresses with this word."""
         save = f'for last; do :; done; cat "{file}" > "$last"'
@@ -72,7 +77,15 @@ class World:
 
     def run(self, *words: str, script: Path = SCRIPT, stdin: bytes | None = None, **env: str) -> tuple[int, str]:
         command = [*self.shell, *(["-s", "--"] if stdin else [str(script)]), *words]
-        done = subprocess.run(command, env={**self.env, **env}, input=stdin or b"", capture_output=True, timeout=60)
+        done = subprocess.run(command, env={**self.env, **env}, input=stdin or b"", capture_output=True, timeout=60,
+                              start_new_session=True)      # without the terminal somebody runs these tests in
+        return done.returncode, (done.stdout + done.stderr).decode()
+
+    def in_a_window(self, *words: str) -> tuple[int, str]:
+        ours, theirs = pty.openpty()
+        done = subprocess.run([*self.shell, str(SCRIPT), *words], env=self.env, stdin=theirs, capture_output=True, timeout=60)
+        for end in (ours, theirs):
+            os.close(end)
         return done.returncode, (done.stdout + done.stderr).decode()
 
     def calls(self) -> list[str]:
@@ -86,6 +99,12 @@ class World:
     def newer_script(self, version: str) -> Path:
         file = self.root / f"worlds-{version}.sh"
         file.write_text(SCRIPT.read_text().replace(f"\nVERSION={VERSION}\n", f"\nVERSION={version}\n"))
+        return file
+
+    def release(self) -> Path:
+        """The script of this version as a release has it: with the sums of its images."""
+        file = self.root / "released.sh"
+        file.write_text(re.sub(r"(?m)^(WORLD|OPENCLAW|ROOMS)=(.*):\$VERSION$", r"\1=\2@sha256:1234", SCRIPT.read_text()))
         return file
 
 
@@ -103,7 +122,6 @@ class What(InEveryShell):
             self.assertEqual(0, code, said)
             self.assertIn("http://127.0.0.1:8717/#key", said)
             self.assertIn("~/.augura-worlds/bin/worlds stop", said)
-            self.assertIn(".zshrc", said)
             self.assertEqual(VERSION, world.setting("AW_INSTALLED"))
             self.assertEqual("~/.augura-worlds/bin/worlds", world.setting("AW_COMMAND"))
             self.assertEqual(FILES, set(os.listdir(world.folder)))
@@ -112,6 +130,12 @@ class What(InEveryShell):
             for file in (world.folder, world.folder / ".env"):
                 self.assertEqual(0, file.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO), "others can read it")
 
+    def test_the_line_that_makes_the_command_short(self):
+        for world in self.each():
+            line = next(line for line in world.run()[1].splitlines() if ".zshrc" in line)
+            subprocess.run([*world.shell, "-c", f"{line}; worlds version > said"], env=world.env, cwd=world.home, check=True)
+            self.assertEqual(VERSION, (world.home / "said").read_text().strip())
+
     def test_the_page_opens_before_the_large_programs_are_fetched(self):
         for world in self.each():
             world.run()
@@ -119,6 +143,24 @@ class What(InEveryShell):
             link = next(n for n, call in enumerate(calls) if call.endswith("worlds link"))
             large = next(n for n, call in enumerate(calls) if call.startswith("pull") and "/openclaw" in call)
             self.assertLess(link, large)
+
+    def test_a_link_that_is_still_good_stands_at_the_end(self):
+        """Building takes minutes, and the first link is good for ten."""
+        for world in self.each():
+            said = world.run()[1]
+            self.assertEqual(2, said.count("/#key"), said)
+            self.assertGreater(said.rindex("/#key"), said.index("still on their way"))
+            self.assertEqual(1, world.run()[1].count("/#key"))
+
+    def test_the_page_while_another_window_is_still_at_work(self):
+        for world in self.each():
+            world.run()
+            (world.folder / "lock").write_text(f"{os.getpid()}\n")
+            code, said = world.run()
+            self.assertEqual(0, code, said)
+            self.assertIn("/#key", said)
+            self.assertNotIn("Waiting", said)
+            self.assertTrue((world.folder / "lock").exists(), "it belongs to the other one")
 
     def test_the_second_time_nothing_is_fetched_or_started(self):
         for world in self.each():
@@ -146,9 +188,12 @@ class What(InEveryShell):
             code, said = world.run(AW_OLLAMA="http://other-computer:11434")
             self.assertEqual("http://other-computer:11434", world.setting("AW_OLLAMA"))
             self.assertIn(":9100/", said)
-            code, said = world.run(AW_PORT="nine")
-            self.assertEqual(1, code)
-            self.assertIn("A port is a number", said)
+            for wrong in ("nine", "0", "-1", "70000", "99999999999999999999"):
+                code, said = world.run(AW_PORT=wrong)
+                self.assertEqual(1, code)
+                self.assertIn("A port is a number", said)
+                self.assertNotIn("integer", said)
+            self.assertEqual("9100", world.setting("AW_PORT"))
 
     def test_a_port_that_is_taken(self):
         for world in self.each():
@@ -164,9 +209,13 @@ class What(InEveryShell):
             self.assertNotIn(out, (world.folder / "compose.yaml").read_text())
             code, said = world.run("claude")
             self.assertIn("I need a terminal window", said)
+            self.assertNotEqual("on", world.setting("AW_CLAUDE"), "OpenClaw has the internet, and nobody could sign in")
+            code, said = world.in_a_window("claude")
+            self.assertEqual(0, code, said)
             self.assertIn(out, (world.folder / "compose.yaml").read_text())
             self.assertEqual("on", world.setting("AW_CLAUDE"))
             self.assertEqual(0, world.run("claude", "off")[0])
+            self.assertTrue(any(call.endswith("claude-sign-in --out") for call in world.calls()), "the sign-in stays")
             self.assertEqual("", world.setting("AW_CLAUDE"))
 
     def test_remove(self):
@@ -176,6 +225,17 @@ class What(InEveryShell):
             self.assertEqual(0, code, said)
             self.assertEqual([], os.listdir(world.home))
             self.assertEqual({"images": [], "running": {}}, json.loads((world.fake / "has.json").read_text()))
+
+    def test_remove_after_the_folder_was_deleted_by_hand(self):
+        for world in self.each():
+            world.run("--build")      # nobody else knows the names of these programs
+            shutil.rmtree(world.folder)
+            code, said = world.run("remove", "--yes")
+            self.assertEqual(0, code, said)
+            self.assertEqual({"images": [], "running": {}}, json.loads((world.fake / "has.json").read_text()))
+            self.assertFalse(world.folder.exists())
+            self.assertIn("nothing to remove", world.run("remove", "--yes")[1])
+            self.assertNotIn(".augura-worlds/bin", world.run("stop")[1], "this command went away too")
 
     def test_remove_leaves_what_is_not_its_own(self):
         for world in self.each():
@@ -263,7 +323,12 @@ class Update(InEveryShell):
             world.run()
             code, said = world.run("update")
             self.assertEqual(1, code)
-            self.assertIn("couldn't ask GitHub", said)
+            self.assertIn("Is there internet?", said)
+            world.program("curl", "exit 22")
+            code, said = world.run("update")
+            self.assertEqual(1, code)
+            self.assertIn("no newer version", said)
+            self.assertNotIn("internet", said)
 
     def test_update_fetches_the_newest_script_and_lets_it_work(self):
         for world in self.each():
@@ -288,7 +353,22 @@ class Built(InEveryShell):
             self.assertFalse([call for call in world.calls() if "pull" in call])
             self.assertEqual("yes", world.setting("AW_BUILT"))
             code, said = world.run("update")
-            self.assertIn("git pull", said)
+            self.assertIn("You built yours yourself", said)
+            self.assertIn("docker builder prune", world.run("remove", "--yes")[1])
+
+    def test_a_release_takes_over_what_was_built(self):
+        for world in self.each():
+            world.run("--build")
+            self.assertEqual("yes", world.setting("AW_BUILT"))
+            world.run(script=world.folder / "bin" / "worlds")
+            self.assertEqual("yes", world.setting("AW_BUILT"), "the saved command goes on with what was built")
+            world.fetches("latest", world.release())
+            code, said = world.run("update")
+            self.assertEqual(0, code, said)
+            self.assertIn("everybody is still there", said)
+            self.assertEqual("", world.setting("AW_BUILT"))
+            self.assertIn("@sha256:1234", world.setting("AW_IMAGE_ROOMS"))
+            self.assertIn("You have the newest version", world.run("update")[1])
 
     def test_after_fetching_was_refused(self):
         for world in self.each():
@@ -298,14 +378,14 @@ class Built(InEveryShell):
             self.assertEqual(0, code, said)
             self.assertIn("Everybody has moved in", said)
 
-    def test_only_from_a_clone(self):
+    def test_only_with_the_files_of_the_project(self):
         for world in self.each():
             alone = world.root / "alone" / "worlds.sh"
             alone.parent.mkdir()
             shutil.copy(SCRIPT, alone)
             code, said = world.run("--build", script=alone)
             self.assertEqual(1, code)
-            self.assertIn("only in a clone", said)
+            self.assertIn("needs the files of the project", said)
 
 
 class Missing(InEveryShell):
@@ -344,6 +424,28 @@ class Missing(InEveryShell):
             self.assertEqual(("24", "Apple M4 Pro"), (world.setting("AW_MEMORY_GB"), world.setting("AW_CHIP")))
             self.assertNotIn("  way:", (world.folder / "compose.yaml").read_text())
 
+    def test_no_rights_on_a_mac_means_it_was_never_opened(self):
+        for world in self.each():
+            world.system("Darwin")
+            world.program("open", f'echo "open $*" >> "{world.fake}/calls.log"')
+            world.goes_wrong((r"^version", "permission denied while trying to connect to the docker API", 1))
+            self.assertNotIn("usermod", self.says(world, "Starting it", code=0))
+            self.assertIn("open -a Docker", world.calls())
+
+    def test_a_folder_of_somebody_else(self):
+        for world in self.each():
+            world.folder.write_text("a file in its place")
+            self.says(world, "I can't write into the folder")
+            world.folder.unlink()
+            if os.geteuid() != 0:      # root may write everywhere
+                world.folder.mkdir(0o500)
+                self.assertNotIn("Another 'worlds'", self.says(world, "sudo chown -R", str(world.folder)))
+
+    def test_a_terminal_that_wants_programs_for_intel(self):
+        for world in self.each():
+            world.docker_first('[ -z "${DOCKER_DEFAULT_PLATFORM:-}" ] || { echo "the wrong processor"; exit 1; }')
+            self.says(world, "Everybody has moved in", code=0, DOCKER_DEFAULT_PLATFORM="linux/amd64")
+
     def test_docker_never_wakes_up(self):
         for world in self.each():
             world.system("Darwin")
@@ -363,26 +465,29 @@ class Missing(InEveryShell):
 
     def test_docker_too_old(self):
         for world in self.each():
-            text = (world.bin / "docker").read_text().split("\n", 1)[1]
-            world.program("docker", 'if [ "$1" = version ]; then echo 27.5.1; exit 0; fi\n' + text)
+            world.docker_first('if [ "$1" = version ]; then echo 27.5.1; exit 0; fi')
             self.says(world, "Your Docker is version 27.5.1", "28 or newer")
 
     def test_podman(self):
         for world in self.each():
-            text = (world.bin / "docker").read_text().split("\n", 1)[1]
-            world.program("docker", 'if [ "$1" = --version ]; then echo podman version 5.8.9; exit 0; fi\n' + text)
-            self.says(world, "This is Podman")
+            self.says(world, "This is Podman", FAKE_ENGINE="Podman Engine Conmon ")
+            world.docker_first('if [ "$1" = --version ]; then echo podman version 5.8.9; exit 0; fi')
+            world.goes_wrong((r"^version", "Cannot connect to Podman"))
+            self.assertNotIn("Starting it", self.says(world, "This is Podman"))
 
     def test_no_compose(self):
         for world in self.each():
             world.goes_wrong((r"^compose version", "docker: 'compose' is not a docker command."))
             self.says(world, "docker-compose-plugin")
+            world.system("Darwin")
+            self.assertNotIn("linux", self.says(world, "open it once", "brew install docker-compose"))
 
     def test_fetching_goes_wrong(self):
         for docker, words in {
             "dial tcp: lookup ghcr.io: no such host": "Is there internet?",
             "failed to register layer: no space left on device": "The disk is full",
             "error from registry: denied": "docker logout ghcr.io",
+            'error getting credentials - err: exec: "docker-credential-desktop": not found': "credsStore",
             "tls: failed to verify certificate: x509: certificate signed by unknown authority": "signs for itself",
             "no matching manifest for linux/riscv64 in the manifest list entries": "amd64 and arm64 only",
         }.items():
@@ -394,6 +499,7 @@ class Missing(InEveryShell):
         for world in self.each():
             world.goes_wrong((r"^pull.*/rooms", "no such host", 1))
             self.says(world, "#key", "Is there internet?", "on where it stopped")
+            self.assertTrue((world.folder / "bin" / "worlds").exists(), "the page has named this command already")
             self.assertEqual(0, world.run()[0])
 
     def test_disk_full_at_the_start(self):
@@ -411,7 +517,7 @@ class Missing(InEveryShell):
             for command in ("stop", "status", "logs", "update", "claude"):
                 code, said = world.run(command)
                 self.assertEqual(1, code)
-                self.assertIn("There is no world here yet", said)
+                self.assertIn("There is no world here. The line that makes one", said)
 
 
 class TheText(unittest.TestCase):

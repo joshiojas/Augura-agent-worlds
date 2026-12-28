@@ -1,9 +1,11 @@
 """The engine with a real ledger and a real world, but without OpenClaw: it begins, breaks off, comes back, ends."""
+import errno
 import json
 import os
 from pathlib import Path
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -216,6 +218,53 @@ class ComingBack(Case):
         self.assertEqual(state["stage"], "setup")
         self.assertIn("couldn't be opened", state["trouble"])
         self.assertTrue(self.app.ledger.exists())
+
+
+class FullDisk(Case):
+    def setUp(self):
+        super().setUp()
+        self.ready()
+        self.app.do(START)
+
+    @staticmethod
+    def no_room():
+        """The error SQLite really gives."""
+        db = sqlite3.connect(":memory:")
+        db.execute("PRAGMA max_page_count=1")
+        try:
+            db.execute("CREATE TABLE one(two)")
+        except sqlite3.OperationalError as error:
+            return error
+        finally:
+            db.close()
+
+    def test_the_page_says_so_and_the_world_goes_on_by_itself(self):
+        writer = self.app.store._writer
+        writer.execute(f"PRAGMA max_page_count={writer.execute('PRAGMA page_count').fetchone()[0]}")
+        with mock.patch.object(main.shutil, "disk_usage", return_value=mock.Mock(free=1000)):
+            answers = [self.app.do({"do": "note", "to": "raju", "words": f"{n} " * 100}) for n in range(200)]
+            self.assertEqual((answers[-1]["words"], self.app.state()["trouble"]), (main.NO_ROOM, main.NO_ROOM))
+        with mock.patch.object(self.app.settings, "put", side_effect=OSError(errno.ENOSPC, "x")):
+            limits = {"thoughts_a_day": 100, "tokens_a_day": None, "pace": "calm"}
+            self.assertEqual(self.app.do({"do": "limits", "limits": limits})["words"], main.NO_ROOM)
+        writer.execute("PRAGMA max_page_count=1000000")
+        until = time.monotonic() + 5
+        while "trouble" in self.app.state() and time.monotonic() < until:
+            time.sleep(0.05)
+        self.assertNotIn("trouble", self.app.state())
+
+    def test_after_a_restart_the_world_comes_back_when_there_is_room(self):
+        with mock.patch.object(main, "Life", side_effect=self.no_room()):
+            app = self.restart()
+            state = app.state()
+            self.assertEqual((state["stage"], state["trouble"]), ("setup", main.NO_ROOM))
+            app._go_on()
+            self.assertEqual(app.state()["trouble"], main.NO_ROOM)
+        with mock.patch.object(app.over, "wait", side_effect=[False, True]):
+            app._care()
+        state = app.state()
+        self.assertEqual((state["stage"], state.get("trouble")), ("living", None))
+        self.assertFalse((self.folder / "old").exists())
 
 
 class Ending(Case):

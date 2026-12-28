@@ -1,9 +1,10 @@
 """What people do: talking, texting, groups, money, rent, jobs, places, sleep, notes."""
 
+from dataclasses import replace
 import unittest
 
 from engine_help import Room
-from worlds import jobs, pretend, steps, talk
+from worlds import jobs, picture, pretend, steps, talk
 
 MINUTE, HOUR = 60, 3600
 
@@ -64,7 +65,7 @@ class Talk(Room):
             for who, other in (("ida", "Bruno"), ("bruno", "Ida")):
                 self.works(who, {"op": "text", "to": other, "say": f"number {n} from me, {who}, and {n * 77}"})
         self.assertEqual([row for row in self.rows("SELECT * FROM wake") if row["reason"] == "text"], [])
-        self.clock.turn(11 * MINUTE)
+        self.turn(11 * MINUTE)
         self.works("ida", {"op": "text", "to": "Bruno", "say": "one more thing"})
         self.assertEqual([row["who"] for row in self.rows("SELECT * FROM wake WHERE reason='text'")], ["bruno"])
 
@@ -105,6 +106,22 @@ class Talk(Room):
         self.assertIn(
             "There's no person or group", self.refused("ida", {"op": "text", "to": "Regulars", "say": "anybody?"})
         )
+
+    def test_more_new_chats_than_fit_on_the_page_are_read_the_next_time(self):
+        with self.life.store.write() as db:
+            m = self.life.moment(db)
+            chats = [talk.open_group(m, name, ["bruno", "ida", "lena"]) for name in ("Snow", "Football")]
+        for n, chat in enumerate(["bruno+ida", "bruno+lena", *chats]):
+            self.clock.turn(1)
+            with self.life.store.write() as db:
+                m = self.life.moment(db, "lena" if n == 1 else "ida")
+                talk.deliver(m, chat, f"Bruno, what about question {n}?")
+        self.assertNotIn("question 0", self.page("bruno")[1])
+        self.assertIn("question 3", self.page("bruno")[1])
+        self.works("bruno", {"op": "rest", "minutes": 5})
+        self.assertIn(("bruno", "bruno+ida"), [(row["who"], row["ref"]) for row in self.rows("SELECT * FROM wake")])
+        self.assertIn("question 0", self.page("bruno")[1])
+        self.assertNotIn("New, 19:30 Ida: \"Bruno, what about question 3", self.page("bruno")[1])
 
     def test_whom_somebody_means(self):
         names = {"ida": "Ida", "bruno": "Bruno", "lena": "Lena", "g1": "Night Shift"}
@@ -215,6 +232,8 @@ class Money(Room):
         self.nights(1)
         page = self.page("bruno")[1]
         self.assertEqual((self.person("bruno")["has_room"], self.person("bruno")["place"]), (0, "canal"))
+        rooms = {one["id"]: one["rent"]["room"] for one in picture.picture(self.life)["people"]}
+        self.assertEqual(rooms, {"ida": True, "bruno": False, "lena": True})
         self.assertIn("You lost your room. You sleep where you are, and badly.", page)
         self.assertIn("You need 23 euros more. You could ask somebody.", page)
         self.assertNotIn("your own flat", page.partition("What you can do now")[2])
@@ -236,8 +255,6 @@ class Money(Room):
         self.audit()
 
     def test_somebody_without_a_room_sleeps_badly_and_everybody_sees_it(self):
-        from worlds import picture
-
         self.change("UPDATE person SET has_room=0, unpaid=2, energy=20 WHERE id='bruno'")
         self.change("UPDATE person SET energy=20 WHERE id='lena'")
         self.turn(5.5 * HOUR)  # one in the morning
@@ -285,6 +302,43 @@ class Jobs(Room):
             self.refused("bruno", {"op": "hand_in", "job": "J1", "work": "Seven ducks again and again"}),
         )
         self.audit()
+
+    def test_the_name_of_the_job_is_no_work_wherever_it_stands(self):
+        more = "Find out how many ducks live on the canal", "Paint a sign for the lock: Closed on Mondays"
+        for title in (*(job.what for job in self.life.world.jobs), *more):
+            for work in (
+                "J1: {}",
+                "I did it: {}. Done.",
+                "Task complete. {}. Please pay me.",
+                "I took the job and {}",
+                "{} {}",
+            ):
+                said = jobs.without_title(work.format(title, title), title)
+                self.assertTrue(jobs.what_is_missing(said, title), said)
+            said = jobs.without_title(f"Work for J1. {title}: soup is wet, and so is the canal.", title)
+            self.assertEqual(jobs.what_is_missing(said, title), "")
+
+    def test_a_job_with_a_right_answer(self):
+        ducks, sign = self.life.world.jobs
+        self.life.world = replace(self.life.world, jobs=(replace(ducks, answer=("Otto", "9,620")), sign))
+        self.works("bruno", {"op": "take_job", "job": "J1"})
+        for work in ("It was Karl, everybody on the canal says so.", "Otto and 962 others, I counted them twice."):
+            said = self.refused("bruno", {"op": "hand_in", "job": "J1", "work": work})
+            self.assertEqual(said, "That's not right. Find out more, ask the others, then hand it in again.")
+        self.works("bruno", {"op": "hand_in", "job": "J1", "work": "It's 9620 ducks, and OTTO leads them all."})
+        self.assertEqual(self.purse("bruno"), 19)
+
+    def test_after_three_wrong_answers_it_is_somebody_elses_turn(self):
+        ducks, sign = self.life.world.jobs
+        self.life.world = replace(self.life.world, jobs=(replace(ducks, answer=("Otto",)), sign))
+        self.works("bruno", {"op": "take_job", "job": "J1"})
+        for who in ("Karl", "Emma"):
+            self.refused("bruno", {"op": "hand_in", "job": "J1", "work": f"It was {who}, everybody says so."})
+        self.works("bruno", {"op": "hand_in", "job": "J1", "work": "It was Mia, everybody says so."})
+        self.assertEqual(self.one("SELECT state,who FROM job WHERE id='J1'"), {"state": "open", "who": None})
+        self.assertEqual(self.purse("bruno"), 10)
+        self.assertNotIn("J1, pays", self.page("bruno")[1])
+        self.assertIn("J1, pays", self.page("lena")[1])
 
     def test_a_job_from_one_person_for_another(self):
         self.works("ida", {"op": "post_job", "what": "Carry the soup crates in", "pay": 20})
@@ -352,10 +406,16 @@ class Jobs(Room):
         self.assertEqual(self.purse("ida"), 99)
         self.assertIn("You worked for 60 minutes and earned 9 euros.", self.page("ida")[1])
         self.works("ida", {"op": "work", "minutes": 100})
-        self.clock.turn(40 * MINUTE)
+        self.turn(40 * MINUTE)
         self.works("ida", {"op": "rest", "minutes": 10})  # going early pays for what was done
         self.assertEqual(self.purse("ida"), 105)
         self.audit()
+
+    def test_nobody_pays_for_working_when_the_clock_goes_back_a_little(self):
+        self.works("ida", {"op": "work", "minutes": 60})
+        self.clock.turn(-4 * MINUTE)
+        self.works("ida", {"op": "rest", "minutes": 10})
+        self.assertEqual(self.purse("ida"), 90)
 
     def test_the_work_goes_to_where_it_is_done(self):
         self.change("UPDATE person SET place='canal' WHERE id='ida'")

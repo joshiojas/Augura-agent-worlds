@@ -66,8 +66,9 @@ function Banner({ live, sample }: { live: Live; sample: boolean }) {
   if (live.line === 'lost')
     return (
       <p className="banner banner-lost" role="alert">
-        <b>The line is dead.</b> The program behind this page doesn't answer. Is Docker still running? What you see is
-        the last thing it said, and this page keeps trying. <Dots />
+        <b>The line is dead.</b> The program behind this page doesn't answer. Is Docker still running? If it is and
+        nothing happens for a minute, start the world again from the terminal. What you see is the last thing it said,
+        and this page keeps trying. <Dots />
       </p>
     )
   if (trouble)

@@ -15,9 +15,6 @@ function format(zone: string): Intl.DateTimeFormat | null {
         hourCycle: 'h23',
         hour: '2-digit',
         minute: '2-digit',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
       })
     } catch {
       /* a zone this browser doesn't know: the caller falls back to the engine's words */
@@ -55,17 +52,6 @@ export function minuteNow(picture: Picture, heard: number, now: number): number 
 }
 
 const gap = (a: number, b: number): number => Math.min(Math.abs(a - b), DAY - Math.abs(a - b))
-
-/** Which day of the world an event belongs to. */
-export function dayOf(at: number, picture: Picture, now: number): number {
-  const day = (time: number): number => {
-    const parts = format(picture.zone)?.formatToParts(time + picture.clock_ahead)
-    if (!parts) return Math.floor((time + picture.clock_ahead) / 86_400_000)
-    const of = (type: string) => Number(parts.find((part) => part.type === type)?.value)
-    return Math.round(Date.UTC(of('year'), of('month') - 1, of('day')) / 86_400_000)
-  }
-  return Math.max(1, picture.day - (day(now) - day(at)))
-}
 
 export function partOfDay(minutes: number): string {
   const hour = minutes / 60

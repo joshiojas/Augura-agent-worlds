@@ -17,7 +17,7 @@ from . import VERSION, asks, clean, copies, log, picture, where, world
 from .life import Life, begin, living
 from .settings import HERE, Settings, folder_of, in_container
 from .setup import Setup
-from .store import Store, WrongLedger
+from .store import NO_ROOM, Store, WrongLedger, no_room
 from .web import Door, Refused, Site, host_port
 
 NEEDED_BYTES = 300_000_000
@@ -80,6 +80,7 @@ class App:
                     self.last_picture,
                     "Something broke while drawing this page, so it may be a little old. The people live on.",
                 )
+            trouble = NO_ROOM if life.store.full else trouble
         state = {
             "version": VERSION,
             "stage": "living" if life else "setup",
@@ -257,7 +258,7 @@ class App:
         self.trouble = None
         self.nudge()
         log(f"Everybody has left. A copy of them is kept in old/{wish['copy']}")
-        return f"Everybody has left, and a copy of them is kept as old/{wish['copy']}.{lost} You can begin again."
+        return f"Everybody has left. This world is kept in Docker as old/{wish['copy']}.{lost} You can begin again."
 
     def _rooms(self) -> list[str] | None:
         """Who has a room. None when the rooms don't answer."""
@@ -304,6 +305,11 @@ class App:
             self.trouble = "The part that thinks couldn't begin, so nobody can think. The log says why. " \
                            "Start the program once more from the terminal, nothing is lost."
         self.setup.start()
+        self._go_on()
+        self.awake.set()
+        threading.Thread(target=self._care, name="caretaker", daemon=True).start()
+
+    def _go_on(self) -> None:
         wish = self.settings.get("unfinished")
         try:
             if wish and wish["do"] == "start_over":
@@ -312,15 +318,19 @@ class App:
                 self._begin(wish)
             elif self.ledger.exists():
                 self._open_again()
+            if self.trouble == NO_ROOM:
+                self.trouble = None
         except Exception as error:
-            log(f"The world couldn't be opened: {error if isinstance(error, WrongLedger) else where(error)}")
             self.life = None
-            if not self._back_to_a_copy(error):
+            if no_room(error) and self.trouble == NO_ROOM:
+                return
+            log(f"The world couldn't be opened: {error if isinstance(error, WrongLedger) else where(error)}")
+            if no_room(error):
+                self.trouble = NO_ROOM
+            elif not self._back_to_a_copy(error):
                 self.trouble = "The world that was here couldn't be opened, and the log says why. Nothing is lost. " \
                                "Start the program once more from the terminal, perhaps with an update. " \
                                "Or begin a new world here, then the old one is put aside."
-        self.awake.set()
-        threading.Thread(target=self._care, name="caretaker", daemon=True).start()
 
     def _back_to_a_copy(self, error: Exception) -> bool:
         """When the ledger is broken, by a full disk or a lost power supply, the newest daily copy takes its place."""
@@ -351,8 +361,14 @@ class App:
             self._forget_ledger()
 
     def _care(self) -> None:
-        """A copy of the world each day."""
+        """A copy of the world each day. And one that found the disk full is opened as soon as there is room."""
         while not self.over.wait(CARE_SECONDS if self.store else 20):
+            if self.trouble == NO_ROOM and self.changing.acquire(blocking=False):
+                try:
+                    self._go_on()
+                    self.nudge()
+                finally:
+                    self.changing.release()
             store, life = self.store, self.life
             if store and life and self.changing.acquire(blocking=False):
                 try:

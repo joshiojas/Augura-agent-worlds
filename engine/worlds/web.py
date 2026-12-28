@@ -8,6 +8,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import mimetypes
 import os
@@ -23,6 +24,7 @@ from . import VERSION, log, where
 
 INSIDE_PORT = 8717              # where the server listens. On the computer it can be another one, see AW_PORT
 BIGGEST_BODY = 64 * 1024
+BIGGEST_HEAD = 64 * 1024        # the lines before it, with the cookies of everything else on this computer
 KEY_SECONDS = 600
 SESSION_DAYS = 180
 MOST_SESSIONS = 50
@@ -45,8 +47,8 @@ HEADERS = {
     "cross-origin-opener-policy": "same-origin",
     "permissions-policy": "camera=(), geolocation=(), microphone=()",
 }
-NO_SESSION = "This browser has no key yet. Start the world again from the terminal, or type its link command there: " \
-             "it opens this page with a new key."
+NO_SESSION = "This browser has no key yet. Type the command of the world in the terminal once more: it opens this page " \
+             "with a new one."
 NOT_BUILT = b"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Augura Agent Worlds</title>
 <h1>The page isn't built yet</h1><p>In the folder "page" run: npm install, then npm run build.</p></html>"""
 
@@ -109,14 +111,7 @@ class Door:
 
     def enter(self, key: str) -> str | None:
         """A session for a key that is still good. Each works once: only one can delete the file."""
-        file = self.keys / _hash(key)
-        until = self._until(file)
-        try:
-            file.unlink()
-        except FileNotFoundError:
-            return None
-        left = until - self.now()
-        if not 0 < left <= KEY_SECONDS + 5:             # longer than ever given: somebody set the clock back
+        if not self.spend(key):
             return None
         session = secrets.token_urlsafe(32)
         with self.lock:
@@ -125,6 +120,16 @@ class Door:
                 del self.sessions[old]
             self._keep()
         return session
+
+    def spend(self, key: str) -> bool:
+        """Was it still good? From now on it isn't."""
+        file = self.keys / _hash(key)
+        until = self._until(file)
+        try:
+            file.unlink()
+        except FileNotFoundError:
+            return False
+        return 0 < until - self.now() <= KEY_SECONDS + 5        # longer than ever given: somebody set the clock back
 
     def knows(self, session: str) -> bool:
         name = _hash(session)
@@ -353,7 +358,31 @@ class Site(ThreadingHTTPServer):
         pass  # a browser that hung up. Everything else is caught in the handler
 
 
-class Handler(BaseHTTPRequestHandler):
+class Reader(BaseHTTPRequestHandler):
+    """Reads the lines before the body, for the page and for the meter. By itself the standard library keeps six
+    megabytes of them for each stranger, and eighty of those took all the memory there is."""
+
+    def parse_request(self) -> bool:
+        stream, head = self.rfile, bytearray()
+        while len(head) < BIGGEST_HEAD and (line := stream.readline(BIGGEST_HEAD - len(head))):
+            head += line
+            if line in (b"\r\n", b"\n"):
+                break
+        self.rfile = io.BytesIO(head)
+        try:
+            good = super().parse_request()
+        finally:
+            self.rfile = stream
+        if good and len(head) >= BIGGEST_HEAD:
+            self.send_error(431)
+        elif good and self.request_version == "HTTP/0.9":       # so old that it has no lines to look at
+            self.send_error(400)
+        else:
+            return good
+        return False
+
+
+class Handler(Reader):
     protocol_version, timeout = "HTTP/1.1", IDLE_SECONDS
     disable_nagle_algorithm = True
     server: Site
@@ -526,9 +555,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _enter(self) -> None:
         key = self._body().get("key")
-        if self._session():
-            return self._say({"ok": True})              # the same link opened twice, or the page loaded again
-        session = self.server.door.enter(key) if isinstance(key, str) and len(key) < 200 else None
+        key = key if isinstance(key, str) and len(key) < 200 else ""
+        if self._session():                             # the same link opened twice, or the page loaded again
+            self.server.door.spend(key)                 # nobody else shall find it in a history and use it
+            return self._say({"ok": True})
+        session = self.server.door.enter(key)
         if not session:
             raise Refused(
                 401,

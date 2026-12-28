@@ -50,7 +50,7 @@ class Ollama(BaseHTTPRequestHandler):
 class Way(unittest.TestCase):
     def setUp(self):
         self.ollama = ThreadingHTTPServer(("127.0.0.1", 0), Ollama)
-        threading.Thread(target=self.ollama.serve_forever, daemon=True).start()
+        threading.Thread(target=self.ollama.serve_forever, args=(0.05,), daemon=True).start()
         self.addCleanup(self.ollama.server_close)
         self.addCleanup(self.ollama.shutdown)
         folder = tempfile.TemporaryDirectory()

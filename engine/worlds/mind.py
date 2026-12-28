@@ -40,7 +40,7 @@ FIRST_WAIT, LONGEST_WAIT = 5, 60  # seconds until somebody tries again when the 
 TELL_AGAIN = 20  # and never tell anybody to come back later than this: the watcher may have repaired it by then
 SLOW = 45  # seconds. Five people who think that long look up every four minutes at best
 AFTERWARDS = 10  # seconds OpenClaw may take to tidy up once the answer is there
-SHOWN = "The setup shows the line that changes it."
+SHOWN = "One line in the terminal changes that, and the page shows it."
 HOLDS = ("gone", "sign_in", "busy")  # what concerns everybody, and not only this one thought
 
 __all__ = ["Mind", "Thought", "Trouble"]
@@ -185,6 +185,19 @@ class Mind:
         return ai, self.settings.key(ai["provider"]) if ai and ai["kind"] == "key" else None
 
     # == thinking ==
+
+    def away(self) -> Trouble | None:
+        """Why nobody can think, if that's known without asking the AI: there is none, no key, or no sign-in."""
+        ai = self.settings.ai
+        if not ai:
+            return Trouble("gone", "No AI is chosen yet.", ms(TELL_AGAIN))
+        try:
+            self._key(ai)
+            if ai["kind"] == "claude":
+                self._is_signed_in()
+        except Trouble as trouble:
+            return trouble
+        return None
 
     def think(self, who: str, look: str, system: str, user: str, shape: dict | None, urgent: bool = False) -> Thought:
         """Blocks until the thought is there. Safe from every thread. Raises Trouble."""
@@ -399,13 +412,12 @@ class Mind:
     def _is_ready(self) -> bool:
         return self._get("/v1/models") is not None
 
-    @staticmethod
-    def _starting() -> Trouble:
-        return Trouble(
-            "gone",
-            "OpenClaw is still starting. The very first time it has to be fetched, the terminal shows how far it is.",
-            ms(3),
-        )
+    def _starting(self) -> Trouble:
+        words = "OpenClaw is still starting. The very first time it has to be fetched, the terminal shows how far it is."
+        if self.names:  # somebody lives here, so it was there before
+            words = "OpenClaw isn't ready. It needs up to a minute to start. If it takes longer, stop the world in " \
+                    "the terminal and start it again."
+        return Trouble("gone", words, ms(3))
 
     # == the AI ==
 
@@ -472,7 +484,7 @@ class Mind:
         words = {"ollama": f"{ai['model']} on this computer", "claude": "your own Claude Code"}.get(ai["kind"])
         words = words or f"{ai['model']} from {self.companies[ai['provider']]['name']}"
         self._signed_in_again()
-        trouble = self.held or self.day.full(ai["kind"], self.settings.limits)
+        trouble = self.held or self.away() or self.day.full(ai["kind"], self.settings.limits)
         if trouble:
             state = "slow" if trouble.kind == "busy" else "gone"
         else:

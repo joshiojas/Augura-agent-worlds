@@ -32,6 +32,9 @@ class DiceMind:
     def people(self, who: list[str]) -> None:
         pass
 
+    def rest(self, on: bool = True) -> None:
+        pass
+
     def think(self, who, look, system, user, shape, urgent=False) -> Thought:
         self.over.wait(self.seconds)
         self.count += 1

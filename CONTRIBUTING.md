@@ -5,7 +5,8 @@ works for nothing.
 
 ## A world
 
-You need no programming. [How to write a world](docs/a-world.md) explains every line. Put your folder into `worlds/`, then:
+You need no programming. [How to write a world](docs/a-world.md) explains every line. Put your folder into `worlds/`, get Python
+ready as described below, then:
 
 ```sh
 PYTHONPATH=engine python3 -m worlds check worlds/your-world           # is anything missing?
@@ -19,11 +20,14 @@ Please no real people, no brands, and nobody who is only a joke about where they
 The engine needs Python 3.13 or newer and PyYAML, the page needs Node 22 or newer.
 
 ```sh
-python3 -m pip install --require-hashes -r engine/requirements.txt
+python3 -m venv .venv && . .venv/bin/activate
+python -m pip install --require-hashes -r engine/requirements.txt
 PYTHONPATH=engine python3 -m unittest discover -s tests
 
 cd page && npm ci && npm run check
 ```
+
+The engine's tests take about three minutes. They leave out what your computer can't try, and with `-v` they say why.
 
 The whole thing in its containers, built from your clone:
 
@@ -31,10 +35,11 @@ The whole thing in its containers, built from your clone:
 ./install/worlds.sh --build
 ```
 
-Without Docker and without an AI, to work on the page:
+Without Docker and without an AI, to work on the engine and the page (`npm run check` has built it):
 
 ```sh
 AW_PRETEND=1 PYTHONPATH=engine python3 -m worlds
+PYTHONPATH=engine python3 -m worlds link        # in a second window: the link that opens the page
 ```
 
 [Inside](docs/inside.md) shows which file does what.

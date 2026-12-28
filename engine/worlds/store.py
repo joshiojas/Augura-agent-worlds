@@ -6,17 +6,29 @@ with store.read() as db:            one moment of the ledger. Never waits for a 
 """
 
 from contextlib import contextmanager
+import errno
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import threading
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 VERSION = 1
+ROOM = 5_000_000  # bytes on the disk, or it still counts as full
+NO_ROOM = (
+    "The disk is full, so everything stands still here. Make some room on this computer, and it goes on by itself."
+)
 
 
 class WrongLedger(Exception):
     """The file is there, but it isn't a ledger this version can read."""
+
+
+def no_room(error):
+    """Did this go wrong because the disk is full?"""
+    error = error.__cause__ or error
+    return getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_FULL or getattr(error, "errno", 0) == errno.ENOSPC
 
 
 class Store:
@@ -25,6 +37,7 @@ class Store:
         self.path, self.safe = str(path), safe
         self.lock = threading.RLock()
         self.writes = 0  # goes up with every write, so that a picture isn't painted for nothing
+        self.full = False  # the last write found no room on the disk
         self._readers, self._readers_lock, self._local = [], threading.Lock(), threading.local()
         self._writer = self._open()
         try:
@@ -59,7 +72,8 @@ class Store:
             try:
                 yield self._writer
                 self._commit()
-            except BaseException:
+            except BaseException as error:
+                self.full = self.full or no_room(error)
                 if self._writer.in_transaction:
                     self._writer.execute("ROLLBACK")
                 raise
@@ -67,6 +81,8 @@ class Store:
     def _commit(self):
         self._writer.execute("COMMIT")
         self.writes += 1
+        if self.full:  # a small write may still find a place when nothing else does
+            self.full = shutil.disk_usage(Path(self.path).parent).free < ROOM
 
     @contextmanager
     def read(self):

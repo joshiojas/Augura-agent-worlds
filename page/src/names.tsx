@@ -1,17 +1,22 @@
 // Everybody's name, colour and face by id, for all parts of the page.
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
+import { keep } from './keep.ts'
 import { tintsOf } from './people/tints.ts'
 import type { Chat, Person, Picture } from './types.ts'
 import { listed, type Money } from './words.ts'
 
+/** What hardly ever changes about somebody. Moods and purses are in the picture. */
+export type Known = Pick<Person, 'id' | 'name' | 'role' | 'color' | 'age'>
+type Talk = Pick<Chat, 'id' | 'name' | 'who'>
+
 export interface Names {
-  person: (id: string | null | undefined) => Person | undefined
+  person: (id: string | null | undefined) => Known | undefined
   name: (id: string | null | undefined) => string // of a person or a chat
   tint: (id: string | null | undefined) => string
-  chat: (id: string | null | undefined) => Chat | undefined
+  chat: (id: string | null | undefined) => Talk | undefined
   place: (id: string | null | undefined) => string
-  people: readonly Person[]
-  chats: readonly Chat[]
+  people: readonly Known[]
+  chats: readonly Talk[]
   money: Money
   world: string | undefined
   open: (id: string) => void // somebody's own view
@@ -20,7 +25,7 @@ export interface Names {
 
 const Shared = createContext<Names | null>(null)
 
-export const chatName = (chat: Chat, person: (id: string) => Person | undefined): string =>
+export const chatName = (chat: Talk, person: (id: string) => Pick<Person, 'name'> | undefined): string =>
   chat.name ?? listed(chat.who.map((id) => person(id)?.name ?? id))
 
 export function NamesFrom({
@@ -34,7 +39,14 @@ export function NamesFrom({
   openChat: (id: string) => void
   children: ReactNode
 }) {
-  const { people, chats, places, world } = picture
+  const { places, world } = picture
+  // Every line of the story hangs on this. It stays the same as long as nobody comes, goes or opens a chat.
+  const last = useRef<{ people: Known[]; chats: Talk[] }>({ people: [], chats: [] })
+  last.current = keep(last.current, {
+    people: picture.people.map(({ id, name, role, color, age }) => ({ id, name, role, color, age })),
+    chats: picture.chats.map(({ id, name, who }) => ({ id, name, who })),
+  })
+  const { people, chats } = last.current
   const names = useMemo<Names>(() => {
     const byId = new Map(people.map((one) => [one.id, one]))
     const chatById = new Map(chats.map((one) => [one.id, one]))
@@ -52,7 +64,7 @@ export function NamesFrom({
       world: world.scene ?? undefined,
       tint: (id) => (id != null && Object.hasOwn(tints, id) ? (tints[id] as string) : 'tint-none'),
       place: (id) => places.find((one) => one.id === id)?.name ?? id ?? '',
-      name: (id) => person(id)?.name ?? (chat(id) ? chatName(chat(id) as Chat, person) : (id ?? '')),
+      name: (id) => person(id)?.name ?? (chat(id) ? chatName(chat(id) as Talk, person) : (id ?? '')),
     }
   }, [people, chats, places, world, open, openChat])
   return <Shared.Provider value={names}>{children}</Shared.Provider>

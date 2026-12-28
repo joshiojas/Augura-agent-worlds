@@ -10,7 +10,7 @@ import re
 from . import jobs, money, places, steps
 from .steps import ACTIVITIES
 
-FEED, CHAT, DIARY, MONEY, TROUBLE, OLD_JOBS = 120, 40, 200, 200, 40, 20
+FEED, CHAT, DIARY, MONEY, TROUBLE, OLD_JOBS, OLD_CHATS = 120, 40, 200, 200, 40, 20, 5
 SLOW_SECONDS = 45
 
 
@@ -40,10 +40,10 @@ def picture(life):
                 for one in world.places.values()
             ],
             "feed": [
-                _event(row)
+                _event(life, row)
                 for row in db.execute("SELECT * FROM event ORDER BY id DESC LIMIT ?", (FEED,)).fetchall()[::-1]
             ],
-            "chats": _chats(db),
+            "chats": _chats(life, db),
             "jobs": _jobs(db),
             "shop": [
                 {"id": one.id, "name": one.name, "price": one.price, "energy": one.energy, "at": one.at}
@@ -113,7 +113,11 @@ def _person(life, m, still):
         "earned_today": earned,
         "spent_today": spent,
         "energy": round(m.energy()),
-        "rent": {"each_day": m.world.rent.each_day if m.world.rent else 0, "unpaid_nights": row["unpaid"]},
+        "rent": {
+            "each_day": m.world.rent.each_day if m.world.rent else 0,
+            "unpaid_nights": row["unpaid"],
+            "room": bool(row["has_room"]),
+        },
         "knows": [{"id": other, "line": line} for other, line in one.knows.items()],
         "about": one.about or _about(one.soul),
     }
@@ -130,11 +134,12 @@ def _about(soul):
     return steps.cut(short, 260)
 
 
-def _event(row):
+def _event(life, row):
     return _without_none({
         "id": row["id"],
         "at": row["at"],
         "clock": row["clock"],
+        "day": life.when(row["t"]).day,
         "kind": row["kind"],
         "to": row["to_whom"],
         "place": row["place"],
@@ -143,14 +148,25 @@ def _event(row):
     }) | {"who": row["who"]}
 
 
-def _message(row):
-    return {"id": row["id"], "at": row["at"], "clock": row["clock"], "who": row["who"], "say": row["say"]}
+def _message(life, row):
+    return {
+        "id": row["id"],
+        "at": row["at"],
+        "clock": row["clock"],
+        "day": life.when(row["t"]).day,
+        "who": row["who"],
+        "say": row["say"],
+    }
 
 
-def _chats(db):
-    """The newest first. A group that was closed stays to be read."""
+def _chats(life, db):
+    """The newest first. The groups that were closed last stay to be read."""
     found = []
-    for chat in db.execute("SELECT * FROM chat").fetchall():
+    for chat in db.execute(
+        "SELECT * FROM chat WHERE closed IS NULL OR id IN (SELECT id FROM chat WHERE closed IS NOT NULL ORDER BY closed"
+        " DESC LIMIT ?)",
+        (OLD_CHATS,),
+    ).fetchall():
         rows = db.execute("SELECT * FROM message WHERE chat=? ORDER BY id DESC LIMIT ?", (chat["id"], CHAT)).fetchall()[
             ::-1
         ]
@@ -169,7 +185,7 @@ def _chats(db):
             "name": chat["name"],
             "who": who,
             "last_at": rows[-1]["at"] if rows else chat["made"],
-            "messages": [_message(row) for row in rows],
+            "messages": [_message(life, row) for row in rows],
         })
     return sorted(found, key=lambda chat: -chat["last_at"])
 
@@ -196,7 +212,7 @@ def older(life, chat, before=None):
     """Up to 40 Messages of a chat, those before the one with this id. [] for a chat that isn't there."""
     with life.store.read() as db:
         return [
-            _message(row)
+            _message(life, row)
             for row in db.execute(
                 "SELECT * FROM message WHERE chat=? AND id<? ORDER BY id DESC LIMIT ?",
                 (str(chat), before or 1 << 62, CHAT),

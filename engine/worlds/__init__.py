@@ -3,9 +3,11 @@ import os
 import sys
 import threading
 import time
+import unicodedata
 
 VERSION = os.environ.get("AW_VERSION") or "dev"
 
+HIDDEN_SIGNS = ("Cc", "Cf", "Cs", "Zl", "Zp")
 _hidden: set[str] = set()
 _lock = threading.Lock()
 
@@ -28,7 +30,9 @@ def clean(words: str) -> str:
 
 def log(words: object) -> None:
     """One plain line for whoever reads the log. Few of them, please."""
-    line = clean(str(words)).replace("\r", " ").replace("\n", " ")[:1000]
+    line = clean(str(words))[:1000]
+    # Some of it comes from an AI or a stranger, and a terminal does what invisible signs tell it.
+    line = "".join(" " if unicodedata.category(sign) in HIDDEN_SIGNS else sign for sign in line)
     print(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {line}", file=sys.stdout, flush=True)
 
 

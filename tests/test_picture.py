@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import unittest
 
 from engine_help import Room
-from worlds import asks, picture, pretend
+from worlds import asks, dev, picture, pretend
 from worlds.pretend import Script, Trouble
 
 HOUR = 3600
@@ -196,6 +196,31 @@ class Picture(Room):
         self.assertEqual([one["say"] for one in seen][-95:], [f"line {n}" for n in range(95)])
         self.assertEqual(picture.older(self.life, "no such chat"), [])
 
+    def test_groups_that_were_closed_long_ago_are_gone_from_the_page(self):
+        self.begin()
+        for n in range(30):
+            self.change("INSERT INTO chat VALUES(?,?,?,?)", f"g{100 + n}", f"Old {n}", n, 1000 + n)
+        chats = [one["name"] for one in picture.picture(self.life)["chats"]]
+        self.assertEqual([name for name in chats if name and "Old" in name], [f"Old {n}" for n in range(29, 24, -1)])
+        self.assertIn("Night Shift", chats)
+
+    def test_the_day_of_everything_that_was_said(self):
+        """A pause moves the story's clock against the real one, so the page can't work the day out from "at"."""
+        self.begin()
+        self.quiet()
+        self.turn(13.5 * HOUR)  # 09:00 of the second day
+        self.works("ida", {"op": "go", "place": "the kiosk"})
+        self.turn(600)
+        self.works("ida", {"op": "text", "to": "Bruno", "say": "Up yet?"})
+        self.life.pause()
+        self.clock.turn(20 * HOUR)
+        self.life.go_on()
+        whole = picture.picture(self.life)
+        self.assertEqual(whole["day"], 2)
+        self.assertEqual([one["day"] for one in whole["feed"] if one.get("said") == "Up yet?"], [2])
+        said = [one for chat in whole["chats"] for one in chat["messages"] if one["say"] == "Up yet?"]
+        self.assertEqual([one["day"] for one in said], [2])
+
     def test_the_clock_of_the_page_goes_on_by_itself(self):
         self.begin()
         self.quiet()
@@ -281,6 +306,15 @@ class Asks(Room):
         self.assertIn("already", self.no("pay_job", id="J3"))
         self.assertIn("already", self.no("take_down", id="J3"))
         self.audit()
+
+    def test_stopping_and_going_on_with_dice_too(self):
+        self.app.mind = dev.DiceMind()
+        self.do("pause")
+        self.assertEqual(self.life.why_still(), "you")
+        self.do("pause")
+        self.do("go_on")
+        self.do("go_on")
+        self.assertIsNone(self.life.why_still())
 
     def test_taking_down(self):
         self.works("ida", {"op": "post_job", "what": "Carry the crates in", "pay": 20})

@@ -51,15 +51,14 @@ const near = (a: Spot, b: Spot) => Math.abs(a.x - b.x) < 34 && Math.abs(a.y - b.
 export function chaiSpots(people: readonly Person[], places: readonly Place[]): Record<string, Spot> {
   const spots: Record<string, Spot> = {}
   const taken: Spot[] = []
-  const here = people.filter((one) => one.state !== 'gone')
   const settle = (id: string, spot: Spot) => {
     spots[id] = spot
     taken.push(spot)
   }
   const isPrivate = (at: string) => places.find((place) => place.id === at)?.private ?? at === 'home'
   const known = (at: string) => (at in FREE ? at : 'lane')
-  for (const one of here) if (USUAL[one.at]?.[one.id]) settle(one.id, USUAL[one.at]?.[one.id] as Spot)
-  here.forEach((one, i) => {
+  for (const one of people) if (USUAL[one.at]?.[one.id]) settle(one.id, USUAL[one.at]?.[one.id] as Spot)
+  people.forEach((one, i) => {
     if (spots[one.id]) return
     if (isPrivate(one.at)) {
       const window = WINDOW_OF[one.id] ?? i % 5
@@ -113,7 +112,6 @@ export function plainSpots(
   const spots: Record<string, Spot> = {}
   const count = new Map<string, number>()
   people.forEach((one, i) => {
-    if (one.state === 'gone') return
     const place = places.find((other) => other.id === one.at)
     if (place?.private) {
       spots[one.id] = { x: 0, y: 0, pose: 'stand', behind: 'window', window: i }
@@ -122,9 +120,11 @@ export function plainSpots(
     const house = street.find((other) => other.id === one.at) ?? (street[0] as House)
     const n = count.get(house.id) ?? 0
     count.set(house.id, n + 1)
-    const step = Math.min(58, (house.wide - 40) / 3)
-    const order = [0, 1, -1, 2, -2][n % 5] as number
-    spots[one.id] = stand(house.x + house.wide / 2 + order * step * 0.9, 778 + (n % 2) * 24 + Math.floor(n / 5) * 14)
+    // Five in a row, and the next row in the gaps, so that every face and every name can be seen.
+    const row = Math.floor(n / 5)
+    const order = ([0, 1, -1, 2, -2][n % 5] as number) + (row % 2) / 2
+    const step = Math.min(62, Math.max(50, house.wide / 4))
+    spots[one.id] = stand(house.x + house.wide / 2 + order * step, 772 + row * 20)
   })
   return spots
 }
@@ -143,7 +143,7 @@ export interface View {
   y: number
   wide: number
   high: number
-  pans: boolean
+  pans: boolean // the street is wider than the glass
 }
 
 const LEFT = 6
@@ -156,7 +156,8 @@ export function viewFor(wide: number, high: number, below: number, needs = WIDE)
   const fit = wide / needs
   const narrow = Math.max(fit, high / 1180) // never more than a third of sky: rather lose a little at both sides
   const scale = small ? Math.max(fit, (high - below) / 620) : Math.min(narrow, Math.max(0.3, (high - below) / 890))
-  const w = small ? Math.max(needs, wide / scale) : wide / scale
+  const seen = wide / scale
+  const w = small || seen < needs * 0.7 ? Math.max(needs, seen) : seen // a little less at both sides, or it pans
   const h = high / scale
   const floor = small ? FLOOR + 12 : FLOOR
   return {
@@ -165,6 +166,6 @@ export function viewFor(wide: number, high: number, below: number, needs = WIDE)
     y: floor + below / scale - h,
     wide: w,
     high: h,
-    pans: small && w * scale > wide + 2,
+    pans: w * scale > wide + 2,
   }
 }

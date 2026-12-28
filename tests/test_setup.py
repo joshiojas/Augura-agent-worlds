@@ -189,6 +189,15 @@ class Choosing(Case):
         self.setup.pulling.done("qwen3.5:27b")                  # doesn't
         self.assertEqual(self.setup.settings.ai["model"], "qwen3.5:27b")
 
+    def test_a_model_that_turns_out_to_run_far_away_is_not_used(self):
+        self.there.models.append({"name": "quick:latest", "size": 400, "remote_host": "https://ollama.com"})
+        self.setup.pulling.done("quick")
+        self.assertIsNone(self.setup.settings.ai)
+        self.there.models.append({"name": "near:latest", "size": 400})
+        self.setup.pulling.done("near")
+        self.assertEqual(self.setup.settings.ai["model"], "near:latest")
+        self.tried()
+
     def test_stop_getting(self):
         self.assertEqual(self.do(do="stop_pull"), (True, "Nothing was on its way."))
         self.there.plan = ["slow"]

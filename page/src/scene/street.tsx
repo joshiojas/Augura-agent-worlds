@@ -32,7 +32,9 @@ function One({ house, busy, lamps, dark }: { house: House; busy: boolean; lamps:
   const wall = WALLS[kind] as string
   const trim = TRIMS[kind] as string
   const inner = wide - 44
-  const sign = breakLines(house.name, inner - 12, 1, (text) => widthOf(text, 19) * 1.04)[0] ?? ''
+  const name = house.name.replace(/^the /i, '')
+  const size = Math.max(12, Math.min(19, (19 * (inner - 14)) / (widthOf(name, 19) * 1.04)))
+  const sign = breakLines(name, inner - 12, 1, (text) => widthOf(text, size) * 1.04)[0] ?? ''
   return (
     <g>
       {roof(kind, x, top, wide, trim)}
@@ -61,7 +63,7 @@ function One({ house, busy, lamps, dark }: { house: House; busy: boolean; lamps:
       <path d={`M${x + wide - 82} 700h56v8h-56z`} fill={trim} />
       <path d={`M${x + 12} 592l12 -22h${wide - 48}l12 22z`} fill={DOORS[kind]} />
       <rect x={x + 22} y="552" width={inner} height="30" rx="3" fill="#241c33" />
-      <text x={x + wide / 2} y="573" textAnchor="middle" className="sign" fontSize="19" fill="#f3ddb0">
+      <text x={x + wide / 2} y="573" textAnchor="middle" className="sign" fontSize={size} fill="#f3ddb0">
         {sign}
       </text>
       <circle cx={x + 14} cy="604" r="34" fill="url(#warm)" opacity={lamps} />

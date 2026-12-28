@@ -67,9 +67,10 @@ class Settings:
 
     @property
     def limits(self) -> dict:
-        """{"thoughts_a_day", "tokens_a_day", "pace"}. Until somebody changes them they follow the kind of AI."""
-        ai = self.ai
-        return self._copy("limits") or dict(LIMITS[ai["kind"] if ai else "ollama"])
+        """{"thoughts_a_day", "tokens_a_day", "pace"}, as somebody set them for this kind of AI. What is right for one
+        that costs nothing would be a bill with a key."""
+        kind = (self.ai or {}).get("kind", "ollama")
+        return (self._copy("limits") or {}).get(kind) or dict(LIMITS[kind])
 
     def key(self, provider: str) -> str | None:
         """Only for the call to that company. Never for a log, an error or the page."""
@@ -91,6 +92,9 @@ class Settings:
             if unknown:
                 raise KeyError(f"no such setting: {', '.join(sorted(unknown))}")
             new = self._kept | changes
+            if changes.get("limits"):
+                kind = (new["ai"] or {}).get("kind", "ollama")
+                new["limits"] = (self._kept["limits"] or {}) | {kind: changes["limits"]}
             write_private(self.folder / "settings.json", json.dumps(new, ensure_ascii=False, indent=1))
             self._kept = new
         self._tell()
@@ -103,6 +107,9 @@ class Settings:
             new = {name: old for name, old in self._keys.items() if name != provider} | ({provider: key} if key else {})
             write_private(self.folder / "keys.json", json.dumps(new))
             self._keys = new
+            if not key:                                 # one that was put aside can hold it too
+                for old in self.folder.glob("keys.json.broken-*"):
+                    old.unlink(missing_ok=True)
         self._tell()
 
     def _tell(self) -> None:

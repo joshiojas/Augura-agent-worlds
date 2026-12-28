@@ -11,7 +11,7 @@
 #   worlds help       this list
 #
 # It needs Docker and nothing else. It installs nothing, never asks for a password, and writes to one folder:
-# ~/.augura-worlds. From a clone, "./install/worlds.sh --build" builds the programs here instead of fetching them.
+# ~/.augura-worlds. With the files of the project "./install/worlds.sh --build" builds the programs here instead.
 
 # Everything stands in main(), which is called in the very last line. So half a download does nothing at all.
 main() {
@@ -40,6 +40,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:$HOME/.orbstack/bin:$HOME/.rd/bin"
 PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
 export PATH COMPOSE_PROJECT_NAME="$NAME" COMPOSE_IGNORE_ORPHANS=1 DOCKER_CLI_HINTS=false
+unset DOCKER_DEFAULT_PLATFORM   # people on a Mac set it for other work, and would get the slow programs for Intel
 
 OS=$(uname -s)
 case "$(uname -r)" in *[Mm]icrosoft*) OS=WSL ;; esac
@@ -60,7 +61,7 @@ no_docker() {
   case $OS in
     Darwin) die "Docker isn't on this Mac yet, and it is the one thing the world needs.
 Get Docker Desktop at https://docs.docker.com/desktop/setup/install/mac-install/ and open it once. It is free for
-private use and for small companies. OrbStack and Colima work too. Then type the same line again." ;;
+private use and for small companies. Then type the same line again." ;;
     WSL) die "Docker isn't here yet, and it is the one thing the world needs.
 Get Docker Desktop for Windows at https://docs.docker.com/desktop/setup/install/windows-install/ and open it. This Linux
 has to be switched on in its Settings, under Resources, WSL integration. Then type the same line again." ;;
@@ -69,6 +70,13 @@ How to get it: https://docs.docker.com/engine/install/ Afterwards this lets you 
   sudo usermod -aG docker \$USER
 Sign out of the computer and in again, then type the same line again." ;;
   esac
+}
+
+no_compose() {
+  [ "$OS" != Darwin ] || die "This Docker has no 'docker compose'. Docker Desktop brings it along: open it once. With a
+Docker from Homebrew type 'brew install docker-compose' and do what it says at its end. Then type the same line again."
+  die "This Docker has no 'docker compose'. Please install the package docker-compose-plugin,
+https://docs.docker.com/compose/install/linux/ and type the same line again."
 }
 
 wake_docker() {   # $1: what Docker said
@@ -95,10 +103,17 @@ running. Then type the same line again. What Docker said: $1"
   done
 }
 
+no_podman() {
+  die "This is Podman under Docker's name. The world needs Docker itself for now: it closes the people's
+network towards your computer with something only Docker has."
+}
+
 find_docker() {
   have docker || no_docker
+  case $(docker --version 2>/dev/null) in *odman*) no_podman ;; esac
   if ! server=$(docker version --format '{{.Server.Version}}' 2>&1); then
-    case $server in
+    case $OS:$server in
+      Darwin:*) ;;   # nobody needs rights for it on a Mac, it only has to be opened by the one who sits there
       *"permission denied"*) die "Docker runs, but your account may not use it yet. Please type:
   sudo usermod -aG docker $(id -un)
 Sign out of the computer and in again, then type the same line again. Whoever is in that group can do anything on this
@@ -108,16 +123,14 @@ computer, so think twice on a shared one." ;;
     wake_docker "$server"
     server=$(docker version --format '{{.Server.Version}}' 2>&1) || :
   fi
-  case $(docker --version 2>/dev/null) in
-    *odman*) die "This is Podman under Docker's name. The world needs Docker itself for now: it closes the people's
-network towards your computer with something only Docker has." ;;
+  case $(docker version --format '{{range .Server.Components}}{{.Name}} {{end}}' 2>/dev/null) in
+    *odman*) no_podman ;;
   esac
   major=${server%%.*}
   case $major in ''|*[!0-9]*) major=28 ;; esac
   [ "$major" -ge 28 ] || die "Your Docker is version $server. The world needs 28 or newer: older ones can't close the
 people's network towards your computer. Please update Docker, then type the same line again."
-  docker compose version >/dev/null 2>&1 || die "This Docker has no 'docker compose'. Please install the package
-docker-compose-plugin, https://docs.docker.com/compose/install/linux/ and type the same line again."
+  docker compose version >/dev/null 2>&1 || no_compose
 }
 
 dc() { docker compose --project-directory "$HERE" -f "$LIST" "$@"; }
@@ -132,7 +145,8 @@ set_to() {
 }
 
 lock() {   # two at once would trip over each other. The lock of one that died is taken over
-  mkdir -p "$HERE"
+  { mkdir -p "$HERE" && [ -w "$HERE" ]; } 2>/dev/null || die "I can't write into the folder $HERE.
+If it was made with 'sudo', this makes it yours again: sudo chown -R $(id -un) \"$HERE\""
   waited=0
   until (set -C; echo $$ > "$HERE/lock") 2>/dev/null; do
     owner=$(cat "$HERE/lock" 2>/dev/null || :)
@@ -206,7 +220,7 @@ get() {   # $1: world, openclaw or rooms
   if here_already "$1"; then return 0; fi
   if [ -n "$BUILD" ]; then build "$1"; return 0; fi
   [ "$(setting AW_BUILT)" != yes ] || die "The program '$1' was built on this computer and is gone now.
-Please build it again from your clone: ./install/worlds.sh --build"
+Please build it again. In the files of the project type: ./install/worlds.sh --build"
   fetch "$(image_of "$1")"
 }
 
@@ -220,7 +234,8 @@ get_others() {   # $1: the list. The two large ones, and in a window Docker draw
 
 build() {
   folder=$(cd "$(dirname "$0")/.." && pwd)
-  [ -f "$folder/Dockerfile" ] || die "--build works only in a clone of the repository: ./install/worlds.sh --build"
+  [ -f "$folder/Dockerfile" ] || die "--build needs the files of the project.
+In their folder type: ./install/worlds.sh --build"
   image=$(image_of "$1")
   recipe=$folder/$1/Dockerfile
   [ "$1" != world ] || recipe=$folder/Dockerfile
@@ -238,6 +253,8 @@ fetch() {
     *"no matching manifest"*) die "There are programs for amd64 and arm64 only, and this processor is $(uname -m)." ;;
     *denied*|*unauthorized*) why="GitHub didn't hand it out.
 If this computer was signed in there once, an old key can be the reason, and this helps: docker logout ghcr.io" ;;
+    *"getting credentials"*) why="Docker asks another program for your sign-in there, and that one doesn't answer.
+Often it is left over from an older Docker. Then take the line with \"credsStore\" out of ~/.docker/config.json." ;;
     *x509*|*certificate*) why="Something between you and the internet signs for itself.
 That is usual in companies. Docker needs their certificate in its settings." ;;
     *) why="Is there internet?
@@ -245,7 +262,8 @@ Behind a company's proxy Docker needs the proxy in its own settings." ;;
   esac
   die "I couldn't fetch a program. $why
 Type the same line again to go on where it stopped. If fetching never works here, build it yourself:
-  git clone https://github.com/joshiojas/Augura-agent-worlds && ./Augura-agent-worlds/install/worlds.sh --build
+  curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.tar.gz | tar xzf -
+  ./Augura-agent-worlds-main/install/worlds.sh --build
 What Docker said: $said"
 }
 
@@ -306,13 +324,17 @@ $(say "$said" | tail -n 8)"; }
 
 # == The page ==
 
-open_page() {
+show_link() {
   link=$(dc exec -T world python -m worlds link </dev/null 2>/dev/null) || link=
   case $link in "http://127.0.0.1:"*) ;; *) die "The page doesn't answer. '$ME logs' says why." ;; esac
   say ""
   say "  The page of your world: $link"
   say "  The link is for one browser and ten minutes. A new one: $ME"
   say ""
+}
+
+open_page() {
+  show_link
   [ -z "${AW_NO_OPEN:-}" ] || return 0
   if [ -n "${SSH_CONNECTION:-}" ]; then
     port=$(setting AW_PORT)
@@ -351,26 +373,28 @@ what_now() {
   [ "$ME" != worlds ] || return 0
   say ""
   say "To type only 'worlds' from now on, paste this once:"
+  case $HERE in "$HOME"/*) bin="\$HOME/${HERE#"$HOME"/}/bin" ;; *) bin=$HERE/bin ;; esac
   # shellcheck disable=SC2016
   case ${SHELL:-} in
-    */fish) say "  fish_add_path '$HERE/bin'" ; return 0 ;;
+    */fish) say "  fish_add_path \"$bin\"" ; return 0 ;;
     */zsh) file='~/.zshrc' ;;
     */bash) file='~/.bashrc'; [ "$OS" != Darwin ] || file='~/.bash_profile' ;;
     *) file='~/.profile' ;;
   esac
-  say "  echo 'export PATH=\"$HERE/bin:\$PATH\"' >> $file && . $file"
+  say "  echo 'export PATH=\"$bin:\$PATH\"' >> $file && . $file"
 }
 
 # == The commands ==
 
 take_wishes() {   # what somebody writes in front of the command stays: AW_PORT=9000 worlds
+  { [ "${AW_PORT:-1}" -ge 1 ] && [ "${AW_PORT:-1}" -le 65535 ]; } 2>/dev/null \
+    || die "A port is a number from 1 to 65535, like AW_PORT=9000"
   wishes=
   for wish in AW_PORT AW_OLLAMA AW_WAY_TO; do
     eval "value=\${$wish:-}"
     if [ -n "$value" ] && [ "$value" != "$(setting $wish)" ]; then set_to $wish "$value"; wishes=yes; fi
   done
   [ -n "$(setting AW_PORT)" ] || set_to AW_PORT 8717
-  case $(setting AW_PORT) in *[!0-9]*) set_to AW_PORT 8717; die "A port is a number, like AW_PORT=9000" ;; esac
   # A variable of the terminal would win over the file, also an old one somebody has forgotten
   unset AW_PORT AW_OLLAMA AW_WAY_TO AW_CLAUDE AW_COMMAND AW_MEMORY_GB AW_GRAPHICS_GB AW_CHIP AW_OLLAMA_SEEN
   unset AW_IMAGE_WORLD AW_IMAGE_OPENCLAW AW_IMAGE_ROOMS
@@ -378,6 +402,17 @@ take_wishes() {   # what somebody writes in front of the command stays: AW_PORT=
 
 newer() {   # is $1 newer than $2? 0.10.0 is newer than 0.9.3
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$1" ]
+}
+
+goes_on() {   # does this script bring something newer? A release also follows what was built here under the same number
+  newer "$VERSION" "$installed" && return 0
+  case $(setting AW_BUILT)$WORLD in yes*@sha256:*) [ "$VERSION" = "$installed" ] ;; *) return 1 ;; esac
+}
+
+visit() {   # another window may still be fetching programs, and the page is good without them
+  [ -z "${AW_PORT:-}${AW_OLLAMA:-}${AW_WAY_TO:-}" ] || return 1
+  owner=$(cat "$HERE/lock" 2>/dev/null) || return 1
+  if kill -0 "$owner" 2>/dev/null && answers; then open_page; else return 1; fi
 }
 
 start() {
@@ -388,10 +423,10 @@ start() {
   if [ -z "$installed" ] || [ ! -f "$LIST" ]; then       # without a list the first time broke off early
     say "Augura Agent Worlds $VERSION"
     use_my_images
+    save_command     # first, because the page and the link name it, also when the rest breaks off
     bring_up
-    save_command
     what_now
-  elif [ -n "$BUILD" ] || { [ "$(setting AW_BUILT)" != yes ] && newer "$VERSION" "$installed"; }; then
+  elif [ -n "$BUILD" ] || goes_on; then
     change_version
   elif [ -z "$wishes" ] && all_running; then
     open_page
@@ -427,6 +462,7 @@ What it said: $said"
   fi
   get_others "$LIST"
   { up && everybody_stands; } || didnt_start
+  show_link     # the first one may be older than ten minutes by now
 }
 
 all_volumes() {   # $1: the place in the container. Only those that exist, `docker run` would make new ones
@@ -448,7 +484,7 @@ forget_copy() { docker volume rm "${NAME}_before" >/dev/null 2>&1 || :; }   # th
 change_version() {   # the old one runs on until everything new is here, and every way back stays open
   old=$(setting AW_IMAGE_WORLD) old_openclaw=$(setting AW_IMAGE_OPENCLAW) old_rooms=$(setting AW_IMAGE_ROOMS)
   PATIENCE=40
-  if [ "$installed" = "$VERSION" ]; then say "This is another build of version $VERSION."
+  if [ "$installed" = "$VERSION" ]; then say "You have version $VERSION, this is another build of it."
   else say "You have version $installed, this is $VERSION."; fi
   say "The world runs on until everything is here."
   trap 'cancel; exit 130' INT TERM HUP
@@ -464,7 +500,7 @@ change_version() {   # the old one runs on until everything new is here, and eve
   get_others "$LIST.next"
   say "Everybody sleeps for a moment..."
   dc stop >/dev/null 2>&1 || :
-  if ! copy_all /now /copy "$old"; then
+  if ! copy_all /now /copy "$WORLD"; then
     forget_new
     forget_copy
     cancel
@@ -552,25 +588,30 @@ forget_new() {   # deletes the images of the new version, except those the old o
 
 update() {   # the newest script knows what belongs to it, so it does the rest
   find_docker
-  [ -f "$LIST" ] || die "There is no world here yet. '$ME' makes one."
-  [ "$(setting AW_BUILT)" != yes ] || die "You built this version yourself. In your clone, type:
-  git pull && ./install/worlds.sh --build"
+  need_world
   mkdir -p "$HERE/bin"
-  curl -fsSL -m 60 "$RELEASES/latest/download/worlds.sh" -o "$HERE/bin/newest.sh" \
-    || die "I couldn't ask GitHub for the newest version. Is there internet? Nothing has changed."
+  yours=
+  [ "$(setting AW_BUILT)" != yes ] || yours="
+You built yours yourself. For a newer one get the newest files of the project, and in their folder type:
+  ./install/worlds.sh --build"
+  if curl -fsSL -m 60 "$RELEASES/latest/download/worlds.sh" -o "$HERE/bin/newest.sh"; then :
+  elif [ $? -eq 22 ]; then die "GitHub has no newer version to hand out right now. Nothing has changed.$yours"
+  else die "I couldn't get the newest version from GitHub. Is there internet? Nothing has changed.$yours"; fi
   whole "$HERE/bin/newest.sh" || die "Only a part of the newest version arrived. Nothing has changed."
   exec sh "$HERE/bin/newest.sh" newest
 }
 
 newest() {   # only `update` calls this, in the script it has just fetched
   installed=$(setting AW_INSTALLED)
-  if newer "$VERSION" "$installed"; then start; return; fi
+  if goes_on; then start; return; fi
   rm -f "$HERE/bin/newest.sh"
   say "You have the newest version, $installed."
 }
 
 need_world() {
-  [ -f "$LIST" ] || die "There is no world here yet. '$ME' makes one."
+  [ ! -f "$LIST" ] || return 0
+  [ ! -f "$HERE/bin/worlds" ] || die "There is no world here yet. '$ME' makes one."
+  die "There is no world here. The line that makes one stands at ${RELEASES%/releases}"
 }
 
 stop() {
@@ -595,11 +636,17 @@ claude() {
   lock
   take_wishes
   if [ "${1:-}" = off ]; then
+    # while it still reaches the internet, so that Anthropic hears of it
+    { up openclaw && dc exec -T openclaw claude-sign-in --out </dev/null; } >/dev/null 2>&1 \
+      || say "The sign-in couldn't be deleted. '$ME claude off' tries again."
     set_to AW_CLAUDE ""
     { write_list "$LIST" && bring; } || didnt_start
-    say "OpenClaw has no way to the internet any more. Choose another AI on the page."
+    say "OpenClaw has no way to the internet any more."
+    say "If your people thought with Claude Code, choose another AI on the page."
     return 0
   fi
+  [ -t 0 ] || (: < /dev/tty) 2>/dev/null \
+    || die "For this I need a terminal window. Please open one and type: $ME claude"
   if ! here_already openclaw; then get openclaw; fi
   if [ "$(setting AW_CLAUDE)" != on ] || ! all_running; then
     say "Letting OpenClaw reach the internet, only Claude Code needs that..."
@@ -607,36 +654,46 @@ claude() {
     { write_list "$LIST" && bring; } || didnt_start
   fi
   rm -f "$HERE/lock"   # signing in can take long, and nothing changes here meanwhile
+  trap - EXIT          # from now on the lock may be somebody else's
   say "Now Claude Code asks you to sign in with your own account."
   if [ -t 0 ]; then dc exec openclaw claude-sign-in || nobody_signed_in
-  elif (: < /dev/tty) 2>/dev/null; then dc exec openclaw claude-sign-in < /dev/tty || nobody_signed_in
-  else die "For this I need a terminal window. Please open one and type: $ME claude"; fi
+  else dc exec openclaw claude-sign-in < /dev/tty || nobody_signed_in; fi
   open_page
 }
 nobody_signed_in() { die "Nobody was signed in. '$ME claude' tries again, '$ME claude off' forgets about it."; }
 
+# $1: container, network or volume. Docker knows by itself what is ours, also when somebody deleted our folder
+belongs() {
+  case $1 in container) set -- container ls --all "${2:--q}" ;; *) set -- "$1" ls -q ;; esac
+  docker "$@" --filter "label=com.docker.compose.project=$NAME"
+}
+
 remove() {
   find_docker
-  [ -d "$HERE" ] || die "There is nothing to remove."
+  [ -d "$HERE" ] || [ -n "$(belongs container)$(belongs volume)" ] || die "There is nothing to remove."
   if [ "${1:-}" != --yes ]; then
     printf 'This deletes your world for good: everybody in it, their rooms and their diaries. Type "yes": '
     if [ -t 0 ]; then read -r answer || answer=; else { read -r answer < /dev/tty; } 2>/dev/null || answer=; fi
     [ "$answer" = yes ] || die "Nothing was deleted."
   fi
   lock
-  if [ -f "$LIST" ]; then
-    said=$(dc down -v --remove-orphans --timeout 5 2>&1) || die "Not everything went away. What Docker said: $said"
-  fi
+  images=$(belongs container "--format={{.Image}}")
+  for kind in container network volume; do
+    these=$(belongs $kind)
+    # shellcheck disable=SC2086
+    [ -z "$these" ] || said=$(docker $kind rm -f $these 2>&1) || die "Not everything went away. What Docker said: $said"
+  done
   forget_copy
-  for program in world openclaw rooms; do docker image rm "$(image_of $program)" >/dev/null 2>&1 || :; done
-  mine="label=com.docker.compose.project=$NAME"
-  left=$(docker ps -aq --filter "$mine")$(docker volume ls -q --filter "$mine")
-  [ -z "$left" ] || die "Some of it is still there. 'docker ps -a' and 'docker volume ls' show it."
+  built=$(setting AW_BUILT)
+  for image in $images "$(image_of world)" "$(image_of openclaw)" "$(image_of rooms)" "$WORLD" "$OPENCLAW" "$ROOMS"; do
+    docker image rm "$image" >/dev/null 2>&1 || :
+  done
   # Only what this script made, whatever AW_HOME may be
   for file in .env .env.new .env.before compose.yaml compose.yaml.new compose.yaml.next compose.yaml.next.new \
     compose.yaml.before lock bin/worlds bin/worlds.new bin/newest.sh; do rm -f "$HERE/$file"; done
   rmdir "$HERE/bin" "$HERE" 2>/dev/null || :
   say "Everything is gone. Docker itself is still there, that one is yours."
+  [ "$built" != yes ] || say "It also keeps what it needed for building. 'docker builder prune' offers to delete that."
 }
 
 help() {
@@ -657,7 +714,7 @@ EOF
 }
 
 case ${1:-start} in
-  start|open) start ;;
+  start|open) visit || start ;;
   --build|build) BUILD=yes; start ;;
   newest) newest ;;
   stop) stop ;;

@@ -14,7 +14,6 @@ const STATE: Record<Person['state'], string> = {
   thinking: 'looking up right now',
   busy: 'busy',
   asleep: 'asleep',
-  gone: 'gone',
 }
 
 /** Asks again whenever something about this person has changed, but not more than every two seconds. */
@@ -55,7 +54,7 @@ function Part({ title, children, note }: { title: string; children: ReactNode; n
     <section className="part">
       <h3>
         {title}
-        {note && <small>{note}</small>}
+        {note && <small> {note}</small>}
       </h3>
       {children}
     </section>
@@ -189,21 +188,15 @@ export function PersonView({ person, picture, onBack }: { person: Person; pictur
               {person.age}, {person.role}
             </p>
             <p className="quiet">
-              {person.state === 'gone' ? (
-                'Lost the room and left.'
-              ) : (
-                <>
-                  {STATE[person.state]}
-                  {person.doing && person.state !== 'thinking' ? `: ${person.doing}` : ''}
-                </>
-              )}
+              {STATE[person.state]}
+              {person.doing && person.state !== 'thinking' ? `: ${person.doing}` : ''}
             </p>
           </div>
         </div>
 
         <section className="mind">
           <h3>
-            On {person.name}'s mind{person.feeling && <small>{person.feeling}</small>}
+            On {person.name}'s mind{person.feeling && <small> {person.feeling}</small>}
           </h3>
           <p>{person.thought || 'Nothing yet. The first thought is still on its way.'}</p>
           <time>{ago(person.thought_at, now)}</time>
@@ -230,7 +223,9 @@ export function PersonView({ person, picture, onBack }: { person: Person; pictur
               <span className="gauge-name">Rent</span>
               <b>{money(rent.each_day, names.money)}</b>
               <small className={rent.unpaid_nights ? 'bad' : undefined}>
-                {rent.unpaid_nights
+                {rent.room === false
+                  ? `lost the room, gets it back for ${money(rent.unpaid_nights * rent.each_day, names.money)}`
+                  : rent.unpaid_nights
                   ? `${plural(rent.unpaid_nights, 'night')} not paid`
                   : nights === 0
                     ? 'not enough for the next night'
@@ -298,7 +293,7 @@ export function PersonView({ person, picture, onBack }: { person: Person; pictur
               </ul>
             </Part>
 
-            <Part title="Things to remember" note="kept for good">
+            <Part title="Things to remember" note="about the others">
               {more.remembers.length ? (
                 <ul className="remembers">
                   <Some

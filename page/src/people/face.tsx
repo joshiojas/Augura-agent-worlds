@@ -18,7 +18,7 @@ export const Face = memo(function Face({
   const look = lookOf(who, world)
   return (
     <svg
-      className={`face face-${size} ${who.state === 'gone' ? 'face-gone' : ''}`}
+      className={`face face-${size}`}
       viewBox="-25 -154 50 50"
       aria-hidden="true"
       focusable="false">

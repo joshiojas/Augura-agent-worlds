@@ -1,11 +1,14 @@
 """The meter answers only what was asked for, exactly as it was asked, and counts all of it."""
 
+from datetime import UTC, datetime
 import http.client
 import json
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import unittest
+from zoneinfo import ZoneInfo
 
 from worlds.meter import Call, Day, Meter
 from worlds.speak import Piece, Question, Trouble
@@ -109,6 +112,14 @@ class TheMeter(unittest.TestCase):
                 self.ask("", headers={"authorization": "Bearer raju-secret", "content-length": length})[0], 413
             )
 
+    def test_nothing_is_read_from_a_stranger(self):
+        with socket.create_connection(("127.0.0.1", self.meter.port), timeout=5) as raw:
+            raw.sendall(b"POST /v1/chat/completions HTTP/1.1\r\ncontent-length: 4000000\r\n\r\n")
+            self.assertIn(b" 401 ", raw.recv(4000))  # without waiting for what it announced
+        with socket.create_connection(("127.0.0.1", self.meter.port), timeout=5) as raw:
+            raw.sendall(b"POST /v1/chat/completions HTTP/1.1\r\n" + b"a: %s\r\n" % (b"x" * 1000) * 90 + b"\r\n")
+            self.assertIn(b" 431 ", raw.recv(4000))
+
     def test_trouble_goes_to_the_mind_and_openclaw_hears_only_no(self):
         call = self.expect(Voice(trouble=Trouble("sign_in", "The key is refused.")))
         status, text = self.ask()
@@ -138,6 +149,15 @@ class TheMeter(unittest.TestCase):
         self.assertTrue(voice.ended.is_set())
         self.assertEqual(call.trouble.words, "Too slow.")
         self.assertEqual(len(self.counted), 1)
+
+    def test_a_thought_without_a_word_costs_too_when_it_is_broken_off(self):
+        call = self.expect(Voice(Piece(""), gate=True))
+        threading.Timer(0.3, call.fail, [Trouble("slow", "Too slow.")]).start()
+        self.ask()
+        self.expect(Voice(trouble=Trouble("slow", "It didn't answer in time.")))
+        self.ask()
+        self.assertEqual(len(self.counted), 2)
+        self.assertGreater(call.tokens_in, 0)
 
     def test_the_answer_is_kept_when_openclaw_hangs_up(self):
         call = self.expect(Voice(*[Piece("x" * 5000)] * 200, *GOOD))
@@ -170,6 +190,15 @@ class TheDay(unittest.TestCase):
     def test_a_new_day_begins_at_nothing(self):
         self.file.write_text(json.dumps({"date": "2020-01-01", "ollama": {"thoughts": 9, "tokens": 9, "cost": None}}))
         self.assertEqual(Day(self.file).today("ollama")["thoughts"], 0)
+
+    def test_the_same_day_in_another_zone_is_no_new_one(self):
+        day = Day(self.file)
+        for zone in ("Asia/Kolkata", "UTC", "Asia/Kolkata"):  # where it is the 29th, the 28th and the 29th
+            day._now = lambda zone=zone: datetime(2026, 12, 28, 20, tzinfo=UTC).astimezone(ZoneInfo(zone))
+            day.count("key", 10, None)
+        self.assertEqual(day.today("key")["thoughts"], 3)
+        self.file.write_text(json.dumps({"date": "2031-01-01", "key": {"thoughts": 9, "tokens": 9, "cost": None}}))
+        self.assertEqual(Day(self.file).today("key")["thoughts"], 0)  # the clock was wrong back then
 
     def test_a_broken_file_or_an_unknown_zone_stops_nobody(self):
         for text in ("", "[]", "{}", '{"date": 5, "ollama": 7}', '{"date": "x", "ollama": {"thoughts": "many"}}'):

@@ -6,7 +6,7 @@ else OpenClaw might want to ask an AI for is turned away: nobody asked for it, a
 """
 
 from datetime import UTC, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import threading
@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import log, speak, where
 from .speak import Piece, Question, Trouble
-from .web import write_private
+from .web import Reader, write_private
 
 PORT = 8718
 LARGEST = 4 << 20  # bytes of one question
@@ -87,9 +87,10 @@ class Day:
             return datetime.now(UTC)
 
     def _turn(self) -> None:
-        date = self._now().date().isoformat()
-        if date != self.kept["date"]:
-            self.kept = {"date": date, **{kind: self._row(None) for kind in KINDS}}
+        today = self._now().date()
+        # The day can also go back, with a clock that is set or a world in another zone. That doesn't make it a new one.
+        if not today.isoformat() <= self.kept["date"] <= (today + timedelta(days=1)).isoformat():
+            self.kept = {"date": today.isoformat(), **{kind: self._row(None) for kind in KINDS}}
 
     def today(self, kind: str) -> dict:
         with self.lock:
@@ -146,7 +147,7 @@ class Meter:
         Handler.meter = meter
         self.server = _Server(self.address, Handler)
         self.port = self.server.server_port
-        threading.Thread(target=self.server.serve_forever, name="meter", daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.1,), name="meter", daemon=True).start()
 
     def stop(self) -> None:
         if self.server:
@@ -183,7 +184,7 @@ class _Server(ThreadingHTTPServer):
         pass
 
 
-class _Handler(BaseHTTPRequestHandler):
+class _Handler(Reader):
     meter: Meter
     protocol_version = "HTTP/1.1"
     timeout = 60
@@ -197,12 +198,12 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         kind, _, secret = (self.headers.get("authorization") or "").partition(" ")
         who = self.meter.whose(secret.strip()) if kind.lower() == "bearer" else None
+        if who is None:  # before anything else is read from a stranger
+            return self._no(401, "Nobody here has this secret.")
         length = self.headers.get("content-length") or ""
         if not length.isascii() or not length.isdigit() or int(length) > LARGEST:
             return self._no(413, "That is too much for one question.")
         data = self.rfile.read(int(length))
-        if who is None:
-            return self._no(401, "Nobody here has this secret.")
         if self.path.split("?")[0] != "/v1/chat/completions":
             return self._no(404, "Only questions are taken here.")
         call = self.meter.claim(who)
@@ -216,7 +217,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _answer(self, call: Call) -> None:
         """Passes the pieces on while they come. The answer counts also when OpenClaw hangs up halfway."""
-        self.begun, end = False, None
+        self.begun, end, cut = False, None, False
         try:
             for piece in call.voice.ask(call.question, call.on_end):
                 call.take(piece)
@@ -228,11 +229,13 @@ class _Handler(BaseHTTPRequestHandler):
             call.finish()
         except Trouble as trouble:
             call.fail(trouble)
+            # We hung up, or waited long enough. The AI was thinking until then, and a company sends a bill for that.
+            cut = bool(call.enders) and (call.trouble is not trouble or trouble.kind == "slow")
         except Exception as error:
             log(f"The meter broke: {where(error)}")
             call.fail(Trouble("fault", "Something broke while the answer came in."))
         finally:
-            self._count(call)
+            self._count(call, cut)
         if not call.complete:
             if self.begun:
                 self.close_connection = True  # an answer without an end is an answer that broke off
@@ -248,9 +251,9 @@ class _Handler(BaseHTTPRequestHandler):
         self._write(b"data: [DONE]\n\n")
         self._write(b"")
 
-    def _count(self, call: Call) -> None:
-        """Broken off or not, what was thought was thought."""
-        if call.text and not call.tokens_out:
+    def _count(self, call: Call, cut: bool) -> None:
+        """Broken off or not, what was thought was thought. When nobody says how much it was, it is a guess."""
+        if (call.text or cut) and not call.tokens_out:
             call.tokens_out = speak.guess(call.text)
             call.tokens_in = call.tokens_in or speak.guess(call.question.system + call.question.user)
         if call.tokens_in or call.tokens_out:

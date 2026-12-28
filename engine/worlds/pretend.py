@@ -202,16 +202,17 @@ def live(life, clock, seconds, mind=None, step=20):
     until = clock() + int(seconds * 1000)
     while clock() < until:
         for who in life.tick():
-            before = _thought_seconds(life)
+            before = _last_thought(life, who)
             life.look(who)
-            clock.turn(max(0.0, _thought_seconds(life) - before))
+            now = _last_thought(life, who)
+            clock.turn(now["seconds"] if now and now != before else 0)
         clock.turn(min(step, max(0.001, (until - clock()) / 1000)))
     return life
 
 
-def _thought_seconds(life):
+def _last_thought(life, who):
     with life.store.read() as db:
-        return db.execute("SELECT coalesce(sum(seconds),0) FROM look").fetchone()[0]
+        return db.execute("SELECT id,seconds FROM look WHERE who=? ORDER BY n DESC LIMIT 1", (who,)).fetchone()
 
 
 def fresh_clock():

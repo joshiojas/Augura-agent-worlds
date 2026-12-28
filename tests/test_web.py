@@ -2,6 +2,7 @@
 import http.client
 import json
 from pathlib import Path
+import select
 import socket
 import tempfile
 import threading
@@ -106,6 +107,11 @@ class Entering(Case):
         key = self.door.new_key()
         cookie = self.ask("POST", "/api/enter", {"key": key})[1]["set-cookie"].split(";")[0]
         self.assertEqual(self.ask("POST", "/api/enter", {"key": key}, cookie=cookie)[0], 200)
+
+    def test_and_then_it_is_used_up_for_everybody_else(self):
+        cookie, key = self.enter(), self.door.new_key()
+        self.assertEqual(self.ask("POST", "/api/enter", {"key": key}, cookie=cookie)[0], 200)
+        self.assertEqual(self.ask("POST", "/api/enter", {"key": key})[0], 401)
 
     def test_several_keys_are_good_at_the_same_time(self):
         keys = [self.door.new_key() for _ in range(3)]
@@ -258,6 +264,28 @@ class Checks(Case):
                 got = raw.recv(4000)
                 self.assertNotIn(b" 200 ", got.split(b"\r\n")[0], line)
         self.assertEqual(self.ask("GET", "/")[0], 200)
+
+    def test_nobody_gets_us_to_keep_megabytes_of_lines(self):
+        for lines in (b"x: " + b"a" * 60_000 + b"\r\n", b"x: y\r\n" * 50):
+            with socket.create_connection(("127.0.0.1", self.port), timeout=5) as raw:
+                raw.sendall(f"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n".encode())
+                taken = 0
+                try:
+                    while taken < 5_000_000:
+                        taken += raw.send(lines)
+                        if select.select([raw], [], [], 0)[0]:
+                            break
+                    got = raw.recv(4000)
+                except ConnectionError:                 # it hung up while we were still talking
+                    got = b"HTTP/1.1 431 "
+            self.assertIn(b" 431 ", got.split(b"\r\n")[0])
+        many = "; ".join(f"other{n}={'c' * 1000}" for n in range(40))       # of other programs on this computer
+        self.assertEqual(self.ask("GET", "/", cookie=many)[0], 200)
+
+    def test_a_request_without_any_lines(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as raw:
+            raw.sendall(b"GET /api/state\r\n\r\n")
+            self.assertIn(b"isn't a request", raw.recv(4000))
 
     def test_health(self):
         status, _, data = self.ask("GET", "/healthz")

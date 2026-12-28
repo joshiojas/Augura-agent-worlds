@@ -34,7 +34,7 @@
 .stage {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: auto hidden;
   scrollbar-width: none;
 }
 .stage::-webkit-scrollbar {
@@ -71,6 +71,8 @@
 .shutter-up {
   transform: translateY(-212px);
 }
+/* Every small movement is drawn again sixty times a second, with everything between it and the next one. So they stay
+   close together, and rest while nobody looks. */
 .steam path {
   animation: steam 4s infinite ease-in-out;
   opacity: 0;
@@ -86,29 +88,12 @@
   transform-box: fill-box;
   transform-origin: 50% 100%;
 }
-.glow {
-  animation: breathe 5s infinite alternate ease-in-out;
-}
-.sway {
-  animation: sway 5s infinite alternate ease-in-out;
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-}
 .tail {
   animation: tail 6s infinite ease-in-out;
   transform-box: fill-box;
   transform-origin: 100% 0;
 }
-.crow {
-  animation: hop 17s infinite;
-}
-.star-1 {
-  animation: twinkle 4s infinite alternate;
-}
-.star-2 {
-  animation: twinkle 6s 1s infinite alternate;
-}
-.blink {
+.scene .blink {
   animation: blink 6.5s infinite;
   transform-box: fill-box;
   transform-origin: 50% 50%;
@@ -162,8 +147,9 @@
 }
 .clock {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.7rem;
+  column-gap: 0.7rem;
 }
 .clock time {
   font: 400 clamp(2.6rem, 5vw, 4rem)/1.05 var(--sign);
@@ -210,7 +196,8 @@
   grid-auto-columns: minmax(150px, 1fr);
   gap: 6px;
   overflow-x: auto;
-  scrollbar-width: none;
+  scrollbar-color: #3a4a78 transparent;
+  scrollbar-width: thin; /* a mouse needs something to pull at when there are more than fit */
 }
 .strip button {
   display: flex;
@@ -236,6 +223,11 @@
 }
 .strip small {
   color: var(--cloud);
+}
+.strip .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .strip .does {
   overflow: hidden;
@@ -390,6 +382,20 @@
 }
 .stopped .button {
   flex: none;
+}
+
+/* What people write decides by itself in which direction it runs. */
+.line blockquote,
+.to-chat,
+.bubble p,
+.chat-last,
+.talk span,
+.mind p,
+.diary p,
+.remembers span,
+.work,
+.file pre {
+  unicode-bidi: plaintext;
 }
 
 /* The story */
@@ -725,6 +731,7 @@
 /* The board */
 .board {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.6rem;
   align-content: start;
 }
@@ -814,6 +821,7 @@
 /* Somebody from the inside */
 .person .scroll {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.5rem;
   align-content: start;
 }
@@ -868,11 +876,12 @@
   color: var(--cloud);
 }
 .gauges {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
 }
 .gauges > div {
+  flex: 1 1 100px;
   display: grid;
   align-content: start;
   gap: 0.1rem;
@@ -881,6 +890,7 @@
   background: var(--night-2);
 }
 .gauges b {
+  white-space: nowrap;
   font: 400 1.5rem/1.2 var(--sign);
 }
 .gauges small {
@@ -895,6 +905,7 @@
 }
 .part {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
 }
 .part h3 {
@@ -904,6 +915,7 @@
 .part ul,
 .part ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
 }
 .talk button {
@@ -959,7 +971,11 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.file b {
+  min-width: 0;
+}
 .file small {
+  flex: none;
   margin-left: auto;
   color: var(--mist);
 }
@@ -1027,22 +1043,6 @@
     transform: scaleY(1.15);
   }
 }
-@keyframes breathe {
-  from {
-    filter: brightness(0.94);
-  }
-  to {
-    filter: brightness(1.06);
-  }
-}
-@keyframes sway {
-  from {
-    transform: rotate(-2deg);
-  }
-  to {
-    transform: rotate(2.5deg);
-  }
-}
 @keyframes tail {
   0%,
   70%,
@@ -1054,27 +1054,6 @@
   }
   90% {
     transform: rotate(8deg);
-  }
-}
-@keyframes hop {
-  0%,
-  90%,
-  100% {
-    translate: 0 0;
-  }
-  93% {
-    translate: 5px -7px;
-  }
-  96% {
-    translate: 9px 0;
-  }
-}
-@keyframes twinkle {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.35;
   }
 }
 @keyframes blink {
@@ -1223,8 +1202,44 @@
     max-width: 92%;
   }
 }
+@media (max-width: 480px) {
+  .deeds button {
+    padding: 0 0.3rem;
+    text-align: center;
+  }
+  .deeds .icon {
+    display: none;
+  }
+}
 @media (max-width: 820px) and (max-height: 560px) {
-  .world {
+  .world:not(.reading) {
     grid-template-rows: 170px minmax(0, 1fr);
+  }
+}
+@media (max-height: 560px) {
+  .stopped {
+    flex-wrap: nowrap;
+    gap: 0.6rem;
+    padding: 0.4rem 0.8rem;
+  }
+  .stopped h2 {
+    font-size: 1.05rem;
+  }
+  .stopped .button {
+    padding: 0.3rem 0.7rem;
+  }
+}
+/* A laptop at 200 percent: low, but wide enough for both side by side. */
+@media (min-width: 600px) and (max-width: 820px) and (max-height: 560px) {
+  .world,
+  .world:not(.reading) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .reading .stage {
+    display: block;
+  }
+  .reading .heading {
+    display: flex;
   }
 }

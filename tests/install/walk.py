@@ -4,7 +4,7 @@
     python3 tests/install/walk.py LINK [--pull] [--model NAME]
     python3 tests/install/walk.py LINK --again       only looks whether everybody is still there and goes on
 
-LINK is what the script prints. It is good for one visitor, so the walk uses it up.
+LINK is what the script prints, and the last one counts if there are two. It is good for one visitor, so the walk uses it up.
 """
 
 import argparse
@@ -130,7 +130,7 @@ def main() -> None:
     read.add_argument("--pull", action="store_true", help="fetch the model first")
     read.add_argument("--again", action="store_true", help="the second visit, after a stop or an update")
     chosen = read.parse_args()
-    browser = Browser(chosen.link)
+    browser = Browser(chosen.link.split()[-1])
     come_in(browser)
     if chosen.again:
         go_on(browser)

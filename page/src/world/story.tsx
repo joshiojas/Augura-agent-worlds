@@ -1,7 +1,6 @@
 // What happens, as it happens, in whole sentences, the newest at the bottom.
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dots, Icon, type IconName } from '../bits.tsx'
-import { dayOf } from '../clock.ts'
 import { Sentence, useNames } from '../names.tsx'
 import { Face } from '../people/face.tsx'
 import type { Event, Person, Picture } from '../types.ts'
@@ -22,7 +21,8 @@ const SMALL: Partial<Record<Event['kind'], IconName>> = {
   world: 'lamp',
   you: 'pen',
 }
-const MOST = 400
+const MOST = 300
+const TOO_MANY = 450 // not one by one: every line that goes at the top moves what somebody reads further down
 
 /** The engine only sends the last 120. Whoever leaves the page open keeps more of the evening. */
 export function useStory(feed: Event[], world: string): Event[] {
@@ -32,7 +32,8 @@ export function useStory(feed: Event[], world: string): Event[] {
   else if (kept.feed.at(-1) !== feed.at(-1) || kept.feed.length < feed.length) {
     const first = feed[0]?.id ?? Infinity
     const older = (kept.feed.at(-1)?.id ?? 0) > (feed.at(-1)?.id ?? 0) ? [] : kept.feed.filter((one) => one.id < first)
-    now = { world, feed: [...older, ...feed].slice(-MOST) }
+    const all = [...older, ...feed]
+    now = { world, feed: all.length > TOO_MANY ? all.slice(-MOST) : all }
   }
   if (now !== kept) set(now)
   return now.feed
@@ -141,7 +142,7 @@ const IDLE: Record<string, { day: string[]; night: string[] }> = {
   },
 }
 const ANYWHERE = {
-  day: ['For a while nobody says anything.', 'A door falls shut somewhere.', 'It is quiet. That never lasts.'],
+  day: ['For a moment nobody says anything.', 'A door falls shut somewhere.', 'It is quiet.'],
   night: ['It is quiet.', 'Somebody turns over in bed.'],
 }
 
@@ -157,7 +158,7 @@ function Now({ picture }: { picture: Picture }) {
   }, [])
   if (picture.paused) return <p className="now quiet">Everybody holds still.</p>
   if (thinking.length) {
-    const long = (picture.ai.seconds ?? 0) >= 8 ? ` A thought takes about ${seconds(picture.ai.seconds)} here.` : ''
+    const long = (picture.ai.seconds ?? 0) >= 8 ? ` A thought takes ${seconds(picture.ai.seconds)} here.` : ''
     return (
       <p className="now">
         <Sentence text={`${listed(thinking.map((one) => one.name))} ${thinking.length === 1 ? 'looks' : 'look'} up`} />
@@ -166,7 +167,7 @@ function Now({ picture }: { picture: Picture }) {
       </p>
     )
   }
-  if (picture.people.length && picture.people.every((one) => one.state === 'asleep' || one.state === 'gone'))
+  if (picture.people.length && picture.people.every((one) => one.state === 'asleep'))
     return <p className="now quiet">Everybody is asleep. The street belongs to the cats.</p>
   const part =
     picture.night || picture.people.filter((one) => one.state === 'asleep').length > picture.people.length / 2
@@ -179,7 +180,7 @@ function Now({ picture }: { picture: Picture }) {
 const last = (people: readonly Person[]) =>
   people.filter((one) => one.thought && one.thought_at).sort((a, b) => (b.thought_at ?? 0) - (a.thought_at ?? 0))[0]
 
-export function Story({ picture, heard }: { picture: Picture; heard: number }) {
+export function Story({ picture }: { picture: Picture }) {
   const feed = useStory(picture.feed, picture.world.id)
   const box = useRef<HTMLDivElement>(null)
   // The reader is at the bottom, so new lines pull the page along. A new story begins at the top.
@@ -200,10 +201,15 @@ export function Story({ picture, heard }: { picture: Picture; heard: number }) {
     } else setMissed(feed.filter((one) => one.id > seen.current).length)
   }, [newest, feed.length, picture.paused, thought?.thought_at])
 
+  // Only somebody who scrolls up lets go of the bottom. On the way down, also while more lines come, it holds.
+  const was = useRef({ top: 0, high: 0 })
   const scrolled = () => {
     const room = box.current
     if (!room) return
-    low.current = room.scrollHeight - room.scrollTop - room.clientHeight < 90
+    const { scrollTop: top, scrollHeight: high } = room
+    if (high - top - room.clientHeight < 90) low.current = true
+    else if (top < was.current.top && high === was.current.high) low.current = false
+    was.current = { top, high }
     if (low.current) {
       seen.current = newest
       setMissed(0)
@@ -227,7 +233,7 @@ export function Story({ picture, heard }: { picture: Picture; heard: number }) {
         <div role="log" aria-label="What happens">
           <ol className="lines">
             {lines.map((event) => {
-              const its = dayOf(event.at, picture, heard)
+              const its = event.day
               const fresh = its !== day && (day !== 0 || its > 1)
               day = its
               return [

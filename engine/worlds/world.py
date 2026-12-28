@@ -122,6 +122,7 @@ class BoardJob:
     what: str
     pay: int
     again: int = None  # comes back so many days after it was paid
+    answer: tuple = ()  # words that have to be in the work, or it's wrong. Nobody ever gets to see them
 
 
 @dataclass(frozen=True)
@@ -260,9 +261,9 @@ def _yaml(text, name, problems):
     except yaml.MarkedYAMLError as wrong:
         mark = wrong.problem_mark or wrong.context_mark
         where = f", line {mark.line + 1}" if mark else ""
-        problems.append(
-            f"{name}{where}: this can't be read. {str(wrong.problem or 'Something is wrong here').capitalize()}."
-        )
+        what = str(wrong.problem or "Something is wrong here").capitalize()
+        what = "There is a tab, and only spaces can stand there" if "'\\t'" in what else what
+        problems.append(f"{name}{where}: this can't be read. {what}.")
         return None
     except (yaml.YAMLError, ValueError, TypeError, RecursionError, OverflowError, AttributeError):
         problems.append(f"{name}: this can't be read as YAML.")
@@ -481,6 +482,8 @@ def build(world_id, source):
             problems,
             hints,
         )
+    if problems:  # what the other files say about one that can't be read would only confuse
+        return None, problems
     if not people or any(not check.data for check in people.values()):
         people = {who: check for who, check in people.items() if check.data}
 
@@ -603,10 +606,20 @@ def _jobs(top):
                 part.words("what", 160),
                 part.number("pay", 1, COINS),
                 part.number("again", 1, 365) if part.has("again") else None,
+                _answer(part) if part.has("answer") else (),
             )
         )
         part.done()
     return tuple(jobs)
+
+
+def _answer(part):
+    words = part.data["answer"]
+    words = words if isinstance(words, list) else [words]
+    words = [str(one) if type(one) in (str, int, float) else "" for one in words]
+    if not 0 < len(words) <= 5 or not all(0 < sum(map(str.isalnum, one)) and len(one) <= 40 for one in words):
+        part.wrong("write a word, or a list of up to five words, that have to be in the work.", "answer")
+    return tuple(words)
 
 
 def _human(who, check, i, source, places, people, problems):

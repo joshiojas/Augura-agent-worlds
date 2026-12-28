@@ -116,11 +116,12 @@ class Small(Room):
         self.works("bruno", {"op": "text", "to": "Lena", "say": "where are you?"})
         self.assertEqual(self.ops("lena"), ["text", "hand_in"])
 
-    def test_a_large_ai_may_do_something_else_as_well(self):
-        self.life.narrow = False
+    def test_a_large_ai_may_look_something_up_as_well(self):
+        self.life.narrow = self.life.mind.narrow = False
+        self.assertIn("say", self.ops("lena"))
         self.works("lena", {"op": "take_job", "job": "J1"})
         self.assertEqual(self.ops("lena")[0], "hand_in")
-        self.assertLessEqual(set(self.ops("lena")), {"hand_in", "say", "text", "rest", "run", "read_note"})
+        self.assertLessEqual(set(self.ops("lena")), {"hand_in", "run", "read_note"})
         self.assertIn("You have a job already", self.refused("lena", {"op": "take_job", "job": "J2"}))
 
     def test_a_week_goes_well_with_it(self):

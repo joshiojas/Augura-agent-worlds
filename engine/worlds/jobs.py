@@ -109,7 +109,7 @@ def _work(m, minutes):
 
 def _pay_work(m, row, detail, cut):
     work, money = m.me.work, m.world.money
-    minutes = int((min(m.now.t, row["until"] or m.now.t) - row["since"]) // MINUTE)
+    minutes = max(0, int((min(m.now.t, row["until"] or m.now.t) - row["since"]) // MINUTE))  # the clock can go back
     pay = work.pays_hour * minutes // 60
     if pay:
         record(
@@ -252,11 +252,11 @@ def _take(m, job):
 
 def _offer_hand_in(m):
     """When nobody has just said something to them, this is a quiet look of its own. In between everything else a
-    small AI only says that it's done."""
+    small AI only says that it's done, and a large one says things that have nothing to do with anything."""
     jobs = [job["id"] for job in _jobs(m, state="taken", who=m.who)]
     if not jobs:
         return None
-    quiet = () if newest(m) or outside(m) else ("say", "text", "rest", "run", "read_note")
+    quiet = () if newest(m) or outside(m) else ("run", "read_note")
     return Offer(f"give in {' or '.join(jobs)}. Write out the whole finished work.", {"job": jobs}, 92, alone=quiet)
 
 
@@ -271,6 +271,8 @@ def _hand_in(m, job, work):
         )
         else ""
     )
+    if not missing and not all(same(word) in same(work) for word in _answer(m, row)):
+        missing = "That's not right. Find out more, ask the others, then hand it in again."
     if missing and _bad_tries(m, row) >= TRIES - 1:
         return _let_go(m, row)
     if missing:
@@ -298,12 +300,17 @@ def _hand_in(m, job, work):
     return f"You handed in {job}. The money comes when somebody has looked at it."
 
 
+def _answer(m, row):
+    """The words without which the work is wrong. Only jobs from the world's own list can have some."""
+    return next((job.answer for job in m.world.jobs if row["by"] == WORLD and job.what == row["what"]), ())
+
+
 def _let_go(m, row):
     _change(m, row, "open", who=None)
     m.event("job", f"{m.me.name} gave up on a job: {row['what']}", m.who)
     if row["by"] in m.world.people:
         m.tell(row["by"], "job", f"{m.me.name} gave up on your job {row['id']}. It's on the board again.", by=m.who)
-    return f"That was no work either, so {row['id']} is on the board again, for somebody else."
+    return f"That wasn't it either, so {row['id']} is on the board again, for somebody else."
 
 
 # == Is this work? ==
@@ -313,7 +320,7 @@ NUMBERS = "two three four five six seven eight nine ten eleven twelve".split()
 PIECES = "lines line reasons sentences verses rules excuses questions ideas ways tips wishes jokes".split()
 SMALL_WORDS = (
     "a an the my your his her i ive have has had is are was were be been it its this that here now all just and for of"
-    " to on in at with job work task form"
+    " to on in at with job work task form please pay me thanks thank you"
 ).split()
 DONE = (
     "done finished finish complete completed ready written wrote write submitted submit sent handed hand made did"
@@ -321,31 +328,33 @@ DONE = (
 ).split()
 
 
+JOB_ID = re.compile(r"j\d+")
+
+
 def _words_of(text):
     return [word for word in (same(one) for one in re.split(r"[\s/–—-]+", text)) if word]
 
 
-def without_title(work, title):
+def without_title(work, title, everywhere=False):
     """Small AIs begin by saying the job once more. What counts is what comes after it."""
-    wanted, read = same(title), ""
-    for n, letter in enumerate(work):
-        read += same(letter)
-        if read == wanted:
-            return work[n + 1 :].lstrip(" \n.:;,-–—\"'")
-        if not wanted.startswith(read):
-            break
-    return work
+    wanted, letters = same(title), [(letter, n) for n, one in enumerate(work) for letter in same(one)]
+    at = "".join(letter for letter, _ in letters).find(wanted) if wanted else -1
+    if at < 0 or at and not everywhere:
+        return work
+    before, after = work[: letters[at][1]], work[letters[at + len(wanted) - 1][1] + 1 :].lstrip(" \n.:;,-–—\"'")
+    return f"{before} {without_title(after, title, True)}" if everywhere else after
 
 
 def what_is_missing(work, title):
     """Why this can't be the finished work, or "". It can't say whether the work is good, only whether there is any."""
+    whole, work = work, without_title(work, title, everywhere=True)
     words, asked = _words_of(work), _words_of(title.split(":")[0])  # behind it often stands what belongs into the work
     if not words:
         return "That's only the name of the job. Write out what you made or found."
     if words[0] in ORDERS and words[:1] == asked[:1]:
         return "That says what there is to do. Do it, and hand in what came out of it."
-    own = "".join(word for word in words if word not in (*SMALL_WORDS, *DONE, *asked))
-    says_done = any(word in DONE for word in words)
+    own = "".join(word for word in words if word not in (*SMALL_WORDS, *DONE, *asked) and not JOB_ID.fullmatch(word))
+    says_done = work != whole or any(word in DONE for word in words)
     echo = not own and (len(words) < 5 or says_done or same(title).startswith("".join(words)))
     if echo or not any(letter.isdigit() for letter in own) and (len("".join(words)) < 8 or len(own) < 8 and says_done):
         return "That's not the finished work. Write out what you made or found, word for word."

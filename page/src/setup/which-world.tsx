@@ -1,5 +1,6 @@
 // Step 2: which place, and at which hour it begins.
 import { Choice } from '../bits.tsx'
+import { clockOf } from '../clock.ts'
 import { Face } from '../people/face.tsx'
 import type { WorldCard } from '../types.ts'
 
@@ -53,7 +54,9 @@ export function WhichWorld({
   onClock: (clock: Clock) => void
 }) {
   const card = worlds.find((one) => one.id === chosen)
-  const here = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(Date.now())
+  const now = new Date()
+  const here = clockOf(now.getHours() * 60 + now.getMinutes())
+  const late = now.getHours() >= 22 || now.getHours() < 6
   const ready = worlds.filter((one) => !one.problems.length)
   const broken = worlds.filter((one) => one.problems.length)
   const list = (some: WorldCard[]) => (
@@ -83,7 +86,11 @@ export function WhichWorld({
             title: card ? `${card.begins}, when the story opens` : 'When the story opens',
             words: 'Everybody is up, and it has just begun.',
           },
-          { id: 'now', title: `${here}, like here`, words: 'They sleep when you sleep.' },
+          {
+            id: 'now',
+            title: `${here}, like here`,
+            words: late ? 'It is late. They soon go to bed, and little happens until morning.' : 'They sleep at night, like you.',
+          },
         ]}
       />
       {broken.length > 0 && (

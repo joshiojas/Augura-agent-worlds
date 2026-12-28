@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Dialog, Icon, Outcome, useAct } from '../bits.tsx'
 import { useNames } from '../names.tsx'
 import { Face } from '../people/face.tsx'
-import type { Do } from '../types.ts'
+import type { Do, Person } from '../types.ts'
 import { money } from '../words.ts'
 
 export type Deed = { kind: 'note' | 'gift'; to?: string } | { kind: 'job' }
@@ -14,9 +14,7 @@ function Whom({ value, onChange }: { value: string; onChange: (id: string) => vo
     <fieldset className="whom">
       <legend>For whom?</legend>
       <div>
-        {people
-          .filter((one) => one.state !== 'gone')
-          .map((one) => (
+        {people.map((one) => (
             <label key={one.id} className={tint(one.id)}>
               <input
                 type="radio"
@@ -115,7 +113,7 @@ function Note({ to: first, onClose }: { to?: string; onClose: () => void }) {
       </label>
       <Outcome answer={answer} />
       <div className="buttons">
-        <button className="button main" disabled={busy || !to || !words.trim()}>
+        <button className="button main" disabled={busy}>
           {busy ? 'One moment...' : 'Slip it under the door'}
         </button>
       </div>
@@ -123,7 +121,15 @@ function Note({ to: first, onClose }: { to?: string; onClose: () => void }) {
   )
 }
 
-function Gift({ to: first, onClose }: { to?: string; onClose: () => void }) {
+function Gift({
+  to: first,
+  purses,
+  onClose,
+}: {
+  to?: string
+  purses: readonly Pick<Person, 'id' | 'purse'>[]
+  onClose: () => void
+}) {
   const names = useNames()
   const [to, setTo] = useState(first ?? '')
   const [much, setMuch] = useDraft('gift', '50')
@@ -131,6 +137,7 @@ function Gift({ to: first, onClose }: { to?: string; onClose: () => void }) {
   const { busy, answer, sent, send } = useSend(['gift', 'gift-words'])
   if (sent) return <Done words={sent} onClose={onClose} />
   const amount = Math.floor(Number(much))
+  const purse = purses.find((one) => one.id === to)?.purse
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void send(
@@ -154,8 +161,7 @@ function Gift({ to: first, onClose }: { to?: string; onClose: () => void }) {
           required
         />
         <small>
-          {to && `${names.name(to)} has ${money(names.person(to)?.purse ?? 0, names.money)} now. `}It's play money, of
-          course.
+          {purse != null && `${names.name(to)} has ${money(purse, names.money)} now. `}It's play money, of course.
         </small>
       </label>
       <label className="field">
@@ -170,7 +176,7 @@ function Gift({ to: first, onClose }: { to?: string; onClose: () => void }) {
       </label>
       <Outcome answer={answer} />
       <div className="buttons">
-        <button className="button main" disabled={busy || !to || !(amount > 0)}>
+        <button className="button main" disabled={busy}>
           {busy ? 'One moment...' : amount > 0 ? `Give ${money(amount, names.money)}` : 'Give'}
         </button>
       </div>
@@ -229,11 +235,13 @@ function NewJob({ onClose }: { onClose: () => void }) {
           onChange={(event) => setPay(event.target.value)}
           required
         />
-        <small>When the work is handed in, you read it, and then you pay or send it back.</small>
+        <small>
+          When the work is handed in, you read it, and then you pay or send it back. What you leave for a day is paid.
+        </small>
       </label>
       <Outcome answer={answer} />
       <div className="buttons">
-        <button className="button main" disabled={busy || !what.trim() || !(amount > 0)}>
+        <button className="button main" disabled={busy}>
           {busy ? 'One moment...' : 'Put it on the board'}
         </button>
       </div>
@@ -241,7 +249,15 @@ function NewJob({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function DeedDialog({ deed, onClose }: { deed: Deed; onClose: () => void }) {
+export function DeedDialog({
+  deed,
+  people,
+  onClose,
+}: {
+  deed: Deed
+  people: readonly Person[]
+  onClose: () => void
+}) {
   if (deed.kind === 'job')
     return (
       <Dialog title="Put up a job" onClose={onClose}>
@@ -251,7 +267,7 @@ export function DeedDialog({ deed, onClose }: { deed: Deed; onClose: () => void 
   if (deed.kind === 'gift')
     return (
       <Dialog title="Give money" onClose={onClose}>
-        <Gift to={deed.to} onClose={onClose} />
+        <Gift to={deed.to} purses={people} onClose={onClose} />
       </Dialog>
     )
   return (

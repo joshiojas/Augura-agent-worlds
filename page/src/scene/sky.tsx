@@ -6,7 +6,6 @@ const STARS = Array.from({ length: 70 }, (_, i) => ({
   x: (hash(`x${i}`) % 2400) - 600,
   y: (hash(`y${i}`) % 900) - 520,
   r: 0.7 + (hash(`r${i}`) % 10) / 9,
-  slow: hash(`s${i}`) % 3,
 }))
 const FAR =
   'M-1400 640V390h170v-70h90v60h160v-90h120v100h140v-60h90v-50h70v140h90v-90h80v-60h20v-20h14v20h26v120h90' +
@@ -45,7 +44,7 @@ export const Sky = memo(function Sky({ light, minute }: { light: Light; minute: 
       <rect x="-1400" y="-301" width="4000" height="951" fill="url(#sky)" />
       <g fill="#fff6e0" opacity={light.stars * 0.85}>
         {STARS.map((star, i) => (
-          <circle key={i} cx={star.x} cy={star.y} r={star.r} className={`star star-${star.slow}`} />
+          <circle key={i} cx={star.x} cy={star.y} r={star.r} />
         ))}
       </g>
       <circle cx={x} cy={y} r="120" fill="url(#halo)" />

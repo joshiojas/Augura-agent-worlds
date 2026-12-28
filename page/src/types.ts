@@ -52,17 +52,17 @@ export interface Picture {
 export interface Person {
   id: string; name: string; age: number; role: string; color: string
   at: string // a place
-  state: 'up' | 'thinking' | 'busy' | 'asleep' | 'gone' // busy: at work or on the way. gone: lost their room and left
+  state: 'up' | 'thinking' | 'busy' | 'asleep' // busy: at work or on the way
   doing: string // in plain words: "serving chai until 19:10"
   feeling: string; thought: string; thought_at: number | null
   purse: number; earned_today: number; spent_today: number
   energy: number // 0 to 100
-  rent: { each_day: number; unpaid_nights: number }
+  rent: { each_day: number; unpaid_nights: number; room?: boolean } // room false: lost it, and gets it back for what is owed
   knows: { id: string; line: string }[]
   about: string // the first lines of who they are, for the watcher
 }
 export interface Event {
-  id: number; at: number; clock: string
+  id: number; at: number; clock: string; day: number
   kind: 'say' | 'text' | 'go' | 'work' | 'buy' | 'give' | 'job' | 'rent' | 'sleep' | 'wake' | 'chat' | 'note' | 'computer' | 'you' | 'world'
   who: string | null; to?: string // a person, or a chat's id
   place?: string
@@ -70,7 +70,7 @@ export interface Event {
   said?: string // the exact words, when something was said or written
 }
 export interface Chat { id: string; name: string | null; who: string[]; last_at: number; messages: Message[] } // name null: just the two. The last 40
-export interface Message { id: number; at: number; clock: string; who: string; say: string }
+export interface Message { id: number; at: number; clock: string; day: number; who: string; say: string }
 export interface Job {
   id: string; what: string; pay: number; from: string | null // null: from outside, or from you
   state: 'open' | 'taken' | 'handed_in' | 'paid' | 'taken_down'; who: string | null; work?: string; waits_for_you: boolean

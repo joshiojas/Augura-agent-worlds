@@ -13,7 +13,7 @@ const KINDS: { id: Kind; title: string; words: string }[] = [
   {
     id: 'ollama',
     title: 'The AI on this computer',
-    words: 'Free, and nothing leaves the house. Needs the Ollama app and a fairly new computer.',
+    words: 'Free, and what they think stays here. Needs the Ollama app and a fairly new computer.',
   },
   {
     id: 'key',
@@ -23,7 +23,7 @@ const KINDS: { id: Kind; title: string; words: string }[] = [
   {
     id: 'claude',
     title: 'My own Claude Code',
-    words: 'If you already use Claude Code on this computer and are signed in to it.',
+    words: 'If you have a Claude plan. What they think goes to Anthropic and counts against it.',
   },
 ]
 
@@ -32,15 +32,10 @@ export function systemOf(agent: string): System {
   return /win/i.test(agent) ? 'windows' : 'linux'
 }
 
-function GetOllama({ words }: { words?: string }) {
+function Steps() {
   const [system, setSystem] = useState(() => systemOf(navigator.userAgent))
-  const { busy, answer, run } = useAct()
   return (
-    <div className="stack">
-      <p className="said-bad">
-        <Icon name="warn" />
-        {words || "Ollama isn't running on this computer."}
-      </p>
+    <>
       <div className="systems" role="group" aria-label="Your computer">
         {(['mac', 'windows', 'linux'] as const).map((one) => (
           <button type="button" key={one} aria-pressed={system === one} onClick={() => setSystem(one)}>
@@ -69,6 +64,20 @@ function GetOllama({ words }: { words?: string }) {
           <li>Come back. This page notices by itself. You don't need to choose anything in the app.</li>
         </ol>
       )}
+    </>
+  )
+}
+
+function GetOllama({ words }: { words?: string }) {
+  const { busy, answer, run } = useAct()
+  const here = /^Ollama (?:runs|is) on this computer/.test(words ?? '') // it only has to be opened
+  return (
+    <div className="stack">
+      <p className="said-bad">
+        <Icon name="warn" />
+        {words || "Ollama isn't running on this computer."}
+      </p>
+      {!here && <Steps />}
       <div className="buttons">
         <button type="button" className="button" disabled={busy} onClick={() => run({ do: 'look_for_ollama' })}>
           {busy ? 'Looking...' : 'Look again now'}
@@ -117,7 +126,8 @@ function Local({ setup, picked, onPick }: { setup: Setup; picked: string; onPick
   if (ollama.state === 'missing') return <GetOllama words={ollama.words} />
   const rows = rowsOf(setup)
   const row = rows.find((one) => one.name === picked) ?? rows.find((one) => one.best) ?? rows[0]
-  const { pull } = ollama
+  // The engine leaves its last words standing. A model that is here isn't on its way any more.
+  const pull = rows.some((one) => one.here && one.name === ollama.pull?.model) ? null : ollama.pull
   const running = pull && !pull.failed
   const chosen = setup.ai?.kind === 'ollama' && setup.ai.model === row?.name
   const trying = chosen && setup.trial?.state === 'running'
@@ -127,8 +137,8 @@ function Local({ setup, picked, onPick }: { setup: Setup; picked: string; onPick
       <p className="quiet">
         Ollama is there{ollama.version ? ` (${ollama.version})` : ''}.
         {advice.memory_gb
-          ? ` This computer has ${advice.memory_gb} GB of memory, and that is enough for these:`
-          : ' Choose a model for them:'}
+          ? ` This computer has ${advice.memory_gb} GB of memory${rows.some((one) => one.fits) ? ', and that is enough for these:' : '.'}`
+          : rows.length > 0 && ' Choose a model for them:'}
       </p>
       {ollama.words && <p className="quiet">{ollama.words}</p>}
       <fieldset className="models">
@@ -159,9 +169,7 @@ function Local({ setup, picked, onPick }: { setup: Setup; picked: string; onPick
       </fieldset>
       {first.length < rows.length && (
         <button type="button" className="link more" onClick={() => setAll(true)}>
-          {rows.length - first.length === 1
-            ? 'One more model'
-            : `${rows.length - first.length} more, larger and smaller`}
+          {rows.length - first.length === 1 ? 'Show one more model' : `Show ${rows.length - first.length} more`}
         </button>
       )}
       {pull && (
@@ -210,7 +218,7 @@ function Local({ setup, picked, onPick }: { setup: Setup; picked: string; onPick
           )}
         </div>
       )}
-      <Outcome answer={answer} good={!setup.trial && !pull} />
+      <Outcome answer={answer} good={!setup.trial && !pull && !row?.here} />
     </div>
   )
 }
@@ -235,15 +243,16 @@ function Models({ provider, setup }: { provider: Provider; setup: Setup }) {
           <span>Which model?</span>
           <select value={model} onChange={(event) => setModel(event.target.value)}>
             {suggested.length > 0 && (
-              <optgroup label="Small and cheap, good to begin with">{suggested.map(option)}</optgroup>
+              <optgroup label="Small and cheap">{suggested.map(option)}</optgroup>
             )}
             {others.length > 0 && <optgroup label="All others">{others.map(option)}</optgroup>}
           </select>
-          <small>Small models are enough. They think hundreds of times a day.</small>
+          <small>They think hundreds of times a day, and you pay for every one. A small model costs the least.</small>
         </label>
       ) : (
-        <p className="quiet">{provider.words || 'Getting the list of models...'}</p>
+        <p className="quiet">Getting the list of models...</p>
       )}
+      {provider.words && !answer && <p className="said-bad">{provider.words}</p>}
       <div className="buttons">
         <button
           type="button"
@@ -282,7 +291,9 @@ function Key({
   const { busy, answer, run, clear } = useAct()
   if (!provider) return <p className="said-bad">The list of companies is empty. Start the program again.</p>
   const check = async () => {
-    if ((await run({ do: 'use_key', provider: provider.id, key: typed.trim() })).ok) onTyped('')
+    if (!(await run({ do: 'use_key', provider: provider.id, key: typed.trim() })).ok) return
+    onTyped('')
+    clear() // from here on the engine's words about this key count
   }
   return (
     <div className="stack">
@@ -354,8 +365,8 @@ function Claude({ setup }: { setup: Setup }) {
     <div className="stack">
       <div className="fair">
         <p>
-          Every thought counts against your Claude plan. Anthropic may also charge extra for it, or stop it. For
-          programs like this one Anthropic recommends a key.
+          What they think and write goes to Anthropic. Every thought counts against your Claude plan. Anthropic may also
+          charge extra for it, or stop it. For programs like this one Anthropic recommends a key.
         </p>
         <p>
           <Out to="https://code.claude.com/docs/en/legal-and-compliance">What Anthropic says about it</Out>

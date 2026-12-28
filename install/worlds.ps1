@@ -11,8 +11,8 @@ Augura Agent Worlds, for Windows: starts a small world of AI people on this comp
   worlds help       this list
 
 It needs Docker and nothing else. It installs nothing, never asks for administrator rights, and writes to one folder:
-.augura-worlds in your own folder. It works in the PowerShell 5.1 that comes with Windows. From a clone,
-"powershell -ExecutionPolicy Bypass -File install\worlds.ps1 build" builds the programs here instead of fetching them.
+.augura-worlds in your own folder. It works in the PowerShell 5.1 that comes with Windows. In the files of the project
+"powershell -ExecutionPolicy Bypass -File install\worlds.ps1 build" builds the programs instead of fetching them.
 #>
 param([string]$Do = 'start', [string]$With = '')
 
@@ -41,6 +41,7 @@ $script:Said = ''
 $script:Lock = $null
 $script:Patience = 90
 $env:DOCKER_CLI_HINTS = 'false'
+Remove-Item env:DOCKER_DEFAULT_PLATFORM -ErrorAction SilentlyContinue   # it would bring programs for another processor
 
 function Stop-With([string]$Text) { throw [OperationCanceledException]::new($Text) }
 
@@ -48,6 +49,9 @@ function Stop-With([string]$Text) { throw [OperationCanceledException]::new($Tex
 function Write-Plain([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
 }
+
+# And 5.1 takes a file without that mark for an old one, and makes two letters of every accented one in a name
+function Get-Lines([string]$Path) { [IO.File]::ReadAllLines($Path) }
 
 function Get-CommandName {
     if ($env:Path -split [IO.Path]::PathSeparator -contains $Bin) { return 'worlds' }
@@ -73,6 +77,8 @@ function Show-Docker([string[]]$Words) {
 }
 function Get-Tail([string]$Text) { (($Text -split "`n") | Select-Object -Last 8) -join "`n" }
 
+function Stop-Podman { Stop-With "This is Podman under Docker's name. The world needs Docker itself for now." }
+
 function Find-Docker {
     if ($Windows) {       # a window that was open before the installation doesn't know the new folder yet
         $env:Path += ";$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin"
@@ -87,12 +93,12 @@ It is free for private use and for small companies. If it asks for WSL, an admin
 Open Docker Desktop once, then type the same line here again.
 '@
     }
+    if ((Invoke-Docker --version) -and $script:Said -match 'podman') { Stop-Podman }
     if (-not (Invoke-Docker version --format '{{.Server.Version}}')) { Start-Docker $script:Said }
     [void](Invoke-Docker version --format '{{.Server.Version}}')
     $server = $script:Said.Trim()
-    if ((Invoke-Docker --version) -and $script:Said -match 'podman') {
-        Stop-With "This is Podman under Docker's name. The world needs Docker itself for now."
-    }
+    [void](Invoke-Docker version --format '{{range .Server.Components}}{{.Name}} {{end}}')
+    if ($script:Said -match 'podman') { Stop-Podman }
     if ($server -match '^(\d+)\.' -and [int]$Matches[1] -lt 28) {
         Stop-With ("Your Docker is version $server. The world needs 28 or newer: older ones can't close the`n" +
             "people's network towards your computer. Please update Docker, then type the same line again.")
@@ -129,11 +135,11 @@ function Start-Docker([string]$Why) {
 
 function Get-Setting([string]$Key) {
     if (-not (Test-Path $Settings)) { return '' }
-    $line = Get-Content $Settings | Where-Object { $_.StartsWith("$Key=") } | Select-Object -Last 1
+    $line = Get-Lines $Settings | Where-Object { $_.StartsWith("$Key=") } | Select-Object -Last 1
     if ($line) { $line.Substring($Key.Length + 1) } else { '' }
 }
 function Set-Setting([string]$Key, [string]$Value) {
-    $others = @(if (Test-Path $Settings) { Get-Content $Settings | Where-Object { -not $_.StartsWith("$Key=") } })
+    $others = @(if (Test-Path $Settings) { Get-Lines $Settings | Where-Object { -not $_.StartsWith("$Key=") } })
     Write-Plain $Settings ((($others + "$Key=$Value") -join "`n") + "`n")
 }
 
@@ -220,7 +226,7 @@ function Get-OtherPrograms([string]$From) {
 function Build-Program([string]$Program) {
     $folder = if ($PSCommandPath) { Split-Path (Split-Path $PSCommandPath) } else { '' }
     if (-not $folder -or -not (Test-Path (Join-Path $folder 'Dockerfile'))) {
-        Stop-With "'build' works only in a clone of the repository: install\worlds.ps1 build"
+        Stop-With "'build' needs the files of the project. In their folder type: install\worlds.ps1 build"
     }
     $recipe = if ($Program -eq 'world') { 'Dockerfile' } else { Join-Path $Program 'Dockerfile' }
     Write-Host "Building '$Program'..."
@@ -244,6 +250,11 @@ function Receive-Program([string]$Image) {
             'and this helps: docker logout ghcr.io'
             break
         }
+        'getting credentials' {
+            "Docker asks another program for your sign-in there, and that one doesn't answer.`n" +
+            'Open Docker Desktop. If that is no help, take the line with "credsStore" out of ~\.docker\config.json.'
+            break
+        }
         'x509|certificate' {
             "Something between you and the internet signs for itself.`n" +
             'That is usual in companies. Docker needs their certificate in its settings.'
@@ -255,8 +266,9 @@ function Receive-Program([string]$Image) {
     }
     Stop-With ("I couldn't fetch a program. $why`n" +
         "Type the same line again to go on where it stopped. If fetching never works here, build it yourself:`n" +
-        "  git clone https://github.com/joshiojas/Augura-agent-worlds`n" +
-        "  powershell -ExecutionPolicy Bypass -File Augura-agent-worlds\install\worlds.ps1 build`n" +
+        "  irm https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.zip -OutFile worlds.zip`n" +
+        "  Expand-Archive worlds.zip . -Force`n" +
+        "  powershell -ExecutionPolicy Bypass -File Augura-agent-worlds-main\install\worlds.ps1 build`n" +
         "What Docker said: $script:Said")
 }
 
@@ -317,12 +329,16 @@ function Stop-Broken {
 
 # == The page ==
 
-function Open-Page {
+function Show-Link {
     $link = if (Invoke-Compose exec -T world python -m worlds link) { $script:Said.Trim() } else { '' }
     if ($link -notlike 'http://127.0.0.1:*') { Stop-With "The page doesn't answer. '$Call logs' says why." }
     Write-Host "`n  The page of your world: $link"
     Write-Host "  The link is for one browser and ten minutes. A new one: $Call`n"
-    if (-not $env:AW_NO_OPEN) { try { Start-Process $link } catch { Write-Host '  Please open it yourself.' } }
+    $script:Link = $link
+}
+function Open-Page {
+    Show-Link
+    if (-not $env:AW_NO_OPEN) { try { Start-Process $script:Link } catch { Write-Host '  Please open it yourself.' } }
 }
 
 function Save-Url([string]$Url, [string]$Path) {
@@ -332,20 +348,22 @@ function Save-Url([string]$Url, [string]$Path) {
         Invoke-WebRequest $Url -OutFile $Path -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
         $true
     }
-    catch { $false }
+    catch { $script:Refused = [bool]$_.Exception.Response; $false }
 }
 function Test-Whole([string]$Path) {
     (Test-Path $Path) -and (Get-Content $Path | Select-Object -Last 1) -eq '# the end'
 }
 
-# For next time. Windows doesn't run scripts from files unless it is told to, and the .cmd beside it does that
+# For next time. Windows doesn't run scripts from files unless it is told to, and worlds.cmd does that. The script has
+# another name, because of two files called worlds PowerShell would take the one it then refuses to run
 function Save-Command {
     New-Item -ItemType Directory -Force $Bin | Out-Null
     $new = Join-Path $Bin 'worlds.new'
     if ($Me) { Write-Plain $new $Me } else { [void](Save-Url "$Releases/download/v$Version/worlds.ps1" $new) }
     if (Test-Whole $new) {
-        Move-Item -Force $new (Join-Path $Bin 'worlds.ps1')
-        $cmd = "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0worlds.ps1`" %*`r`n"
+        Move-Item -Force $new (Join-Path $Bin 'script.ps1')
+        # The goto fails, and that ends the .cmd before its work begins: "remove" may delete it, and Ctrl+C asks nothing
+        $cmd = '@goto #_undefined_# 2>nul || powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0script.ps1" %*'
         [IO.File]::WriteAllText((Join-Path $Bin 'worlds.cmd'), $cmd)
     }
     else {
@@ -362,28 +380,38 @@ function Show-WhatNow {
     if ($Call -eq 'worlds') { return }
     Write-Host "`nTo type only 'worlds' in every new window from now on, paste this once:"
     Write-Host "  `$old = [Environment]::GetEnvironmentVariable('Path', 'User')"
-    Write-Host "  [Environment]::SetEnvironmentVariable('Path', `$old + ';$Bin', 'User')"
+    Write-Host "  [Environment]::SetEnvironmentVariable('Path', `"`$old;$Bin`", 'User')"
 }
 
 # == The commands ==
 
 function Set-Wishes {     # what somebody sets before the command stays: $env:AW_PORT = 9000
     $script:Wishes = $false
+    $port = 0
+    if ($env:AW_PORT -and -not ([int]::TryParse($env:AW_PORT, [ref]$port) -and $port -ge 1 -and $port -le 65535)) {
+        Stop-With 'A port is a number from 1 to 65535, like 9000.'
+    }
     foreach ($wish in 'AW_PORT', 'AW_OLLAMA', 'AW_WAY_TO') {
         $value = [Environment]::GetEnvironmentVariable($wish)
         if ($value -and $value -ne (Get-Setting $wish)) { Set-Setting $wish $value; $script:Wishes = $true }
     }
     if (-not (Get-Setting AW_PORT)) { Set-Setting AW_PORT 8717 }
-    if ((Get-Setting AW_PORT) -notmatch '^\d+$') {
-        Set-Setting AW_PORT 8717
-        Stop-With 'A port is a number, like 9000.'
-    }
     # A variable of the window would win over the file, also an old one somebody has forgotten
     $known = '^AW_(PORT|OLLAMA|WAY_TO|CLAUDE|COMMAND|MEMORY_GB|GRAPHICS_GB|CHIP|OLLAMA_SEEN|IMAGE_\w+)$'
     Get-ChildItem env: | Where-Object { $_.Name -match $known } | ForEach-Object { Remove-Item "env:$($_.Name)" }
 }
 
-function Test-Newer([string]$One, [string]$Other) { try { [version]$One -gt [version]$Other } catch { $false } }
+# Does this script bring something newer? A release also follows what was built here under the same number
+function Test-GoesOn([string]$Installed) {
+    try { if ([version]$Version -gt [version]$Installed) { return $true } } catch { return $false }
+    (Get-Setting AW_BUILT) -eq 'yes' -and $World -match '@sha256:' -and $Version -eq $Installed
+}
+
+function Test-Busy {       # another window may still be fetching programs, and the page is good without them
+    $file = Join-Path $Here 'lock'
+    if ($env:AW_PORT -or $env:AW_OLLAMA -or $env:AW_WAY_TO -or -not (Test-Path $file)) { return $false }
+    try { [IO.File]::Open($file, 'Open', 'ReadWrite', 'None').Close(); $false } catch { Test-Page }
+}
 
 function Start-Everything {
     Enter-Lock
@@ -393,17 +421,17 @@ function Start-Everything {
     if (-not $installed -or -not (Test-Path $List)) {      # without a list the first time broke off early
         Write-Host "Augura Agent Worlds $Version"
         Set-MyImages
+        Save-Command          # first, because the page and the link name it, also when the rest breaks off
         Start-Programs
-        Save-Command
         Show-WhatNow
     }
-    elseif ($Do -eq 'build' -or ((Get-Setting AW_BUILT) -ne 'yes' -and (Test-Newer $Version $installed))) {
+    elseif ($Do -eq 'build' -or (Test-GoesOn $installed)) {
         Update-Version $installed
     }
     elseif (-not $script:Wishes -and (Test-AllRunning)) { Open-Page }
     else {
         Start-Programs
-        if (-not (Test-Path (Join-Path $Bin 'worlds.ps1'))) { Save-Command }
+        if (-not (Test-Path (Join-Path $Bin 'worlds.cmd'))) { Save-Command }
         Write-Host 'Everybody is awake.'
     }
 }
@@ -435,6 +463,7 @@ function Start-Programs {
     }
     Get-OtherPrograms $List
     if (-not (Start-Containers) -or -not (Test-Standing)) { Stop-Broken }
+    Show-Link       # the first one may be older than ten minutes by now
 }
 
 function Copy-All([string]$From, [string]$To, [string]$Image) {     # one of the two is /copy, a volume of its own
@@ -454,7 +483,7 @@ function Remove-Copy { [void](Invoke-Docker volume rm "${Name}_before") }       
 # The old one runs on until everything new is here, and every way back stays open
 function Update-Version([string]$Installed) {
     $script:Patience = 40
-    if ($Installed -eq $Version) { Write-Host "This is another build of version $Version." }
+    if ($Installed -eq $Version) { Write-Host "You have version $Version, this is another build of it." }
     else { Write-Host "You have version $Installed, this is $Version." }
     Write-Host 'The world runs on until everything is here.'
     Copy-Item $Settings "$Settings.before" -Force
@@ -470,7 +499,7 @@ function Update-Version([string]$Installed) {
         Get-OtherPrograms "$List.next"
         Write-Host 'Everybody sleeps for a moment...'
         [void](Invoke-Compose stop)
-        if (-not (Copy-All /now /copy (Get-Before AW_IMAGE_WORLD))) {
+        if (-not (Copy-All /now /copy (Get-Image world))) {
             Copy-Item "$Settings.before" $Settings -Force
             Remove-Copy
             [void](Invoke-Compose start)
@@ -493,7 +522,7 @@ function Update-Version([string]$Installed) {
 }
 
 function Get-Before([string]$Key) {
-    $line = Get-Content "$Settings.before" | Where-Object { $_.StartsWith("$Key=") } | Select-Object -Last 1
+    $line = Get-Lines "$Settings.before" | Where-Object { $_.StartsWith("$Key=") } | Select-Object -Last 1
     "$line".Substring([math]::Min("$line".Length, $Key.Length + 1))
 }
 function Remove-Images([scriptblock]$These, [scriptblock]$Those) {      # the ones of These that aren't in Those
@@ -558,13 +587,16 @@ function Test-Standing {
 }
 
 function Update-Me {      # the newest script knows what belongs to it, so it does the rest
-    if ((Get-Setting AW_BUILT) -eq 'yes') {
-        Stop-With 'You built this version yourself. In your clone: git pull, then build it again.'
-    }
     New-Item -ItemType Directory -Force $Bin | Out-Null
     $file = Join-Path $Bin 'newest.ps1'
     if (-not (Save-Url "$Releases/latest/download/worlds.ps1" $file)) {
-        Stop-With "I couldn't ask GitHub for the newest version. Is there internet? Nothing has changed."
+        $yours = if ((Get-Setting AW_BUILT) -eq 'yes') {
+            "`nYou built yours yourself. For a newer one get the newest files, and build in their folder again."
+        }
+        if ($script:Refused) {
+            Stop-With "GitHub has no newer version to hand out right now. Nothing has changed.$yours"
+        }
+        Stop-With "I couldn't get the newest version from GitHub. Is there internet? Nothing has changed.$yours"
     }
     if (-not (Test-Whole $file)) { Stop-With 'Only a part of the newest version arrived. Nothing has changed.' }
     & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $file newest
@@ -576,9 +608,14 @@ function Start-Claude {
     Enter-Lock
     Set-Wishes
     if ($With -eq 'off') {
+        # while it still reaches the internet, so that Anthropic hears of it
+        if (-not (Start-Containers openclaw) -or -not (Invoke-Compose exec -T openclaw claude-sign-in --out)) {
+            Write-Host "The sign-in couldn't be deleted. '$Call claude off' tries again."
+        }
         Set-Setting AW_CLAUDE ''
         if (-not (Write-List $List) -or -not (Start-World)) { Stop-Broken }
-        Write-Host 'OpenClaw has no way to the internet any more. Choose another AI on the page.'
+        Write-Host 'OpenClaw has no way to the internet any more.'
+        Write-Host 'If your people thought with Claude Code, choose another AI on the page.'
         return
     }
     Get-Program openclaw
@@ -596,29 +633,38 @@ function Start-Claude {
     Open-Page
 }
 
+# $Kind is container, network or volume. Docker knows by itself what is ours, also when somebody deleted our folder
+function Get-Belonging([string]$Kind, [string]$What = '-q') {
+    $all = if ($Kind -eq 'container') { '--all' }
+    [void](Invoke-Docker $Kind ls @all $What --filter "label=com.docker.compose.project=$Name")
+    $script:Said -split "`n" | Where-Object { $_.Trim() }
+}
+
 function Remove-Everything {
-    if (-not (Test-Path $Here)) { Stop-With 'There is nothing to remove.' }
+    if (-not (Test-Path $Here) -and -not (Get-Belonging container) -and -not (Get-Belonging volume)) {
+        Stop-With 'There is nothing to remove.'
+    }
     if ($With -notin '--yes', 'yes') {
         Write-Host 'This deletes your world for good: everybody in it, their rooms and their diaries.'
         $answer = Read-Host 'Type "yes"'
         if ($answer -ne 'yes') { Stop-With 'Nothing was deleted.' }
     }
     Enter-Lock
-    if ((Test-Path $List) -and -not (Invoke-Compose down -v --remove-orphans --timeout 5)) {
-        Stop-With "Not everything went away. What Docker said: $script:Said"
+    $used = @(Get-Belonging container '--format={{.Image}}')
+    foreach ($kind in 'container', 'network', 'volume') {
+        $these = @(Get-Belonging $kind)
+        if ($these -and -not (Invoke-Docker $kind rm -f @these)) {
+            Stop-With "Not everything went away. What Docker said: $script:Said"
+        }
     }
     Remove-Copy
-    'world', 'openclaw', 'rooms' | ForEach-Object { [void](Invoke-Docker image rm (Get-Image $_)) }
-    $mine = "label=com.docker.compose.project=$Name"
-    [void](Invoke-Docker ps -aq --filter $mine)
-    $left = $script:Said.Trim()
-    [void](Invoke-Docker volume ls -q --filter $mine)
-    $left += $script:Said.Trim()
-    if ($left) { Stop-With "Some of it is still there. 'docker ps -a' and 'docker volume ls' show it." }
+    $built = Get-Setting AW_BUILT
+    $used + @('world', 'openclaw', 'rooms' | ForEach-Object { Get-Image $_ }) + $World, $OpenClaw, $Rooms |
+        Where-Object { $_ } | ForEach-Object { [void](Invoke-Docker image rm $_) }
     Exit-Lock
     # Only what this script made, whatever AW_HOME may be
     $made = '.env', 'compose.yaml', '.env.before', 'compose.yaml.before', 'compose.yaml.next', 'lock',
-        'bin/worlds.ps1', 'bin/worlds.cmd', 'bin/newest.ps1' | ForEach-Object { Join-Path $Here $_ }
+        'bin/script.ps1', 'bin/worlds.cmd', 'bin/newest.ps1' | ForEach-Object { Join-Path $Here $_ }
     try {
         $made | Where-Object { Test-Path $_ } | ForEach-Object { Remove-Item -Force $_ -ErrorAction Stop }
         foreach ($folder in $Bin, $Here) {
@@ -628,6 +674,9 @@ function Remove-Everything {
     }
     catch { Stop-With "Docker is clean. Only this folder couldn't be deleted, please do it yourself: $Here" }
     Write-Host 'Everything is gone. Docker itself is still there, that one is yours.'
+    if ($built -eq 'yes') {
+        Write-Host "It also keeps what it needed for building. 'docker builder prune' offers to delete that."
+    }
 }
 
 function Show-Help {
@@ -657,13 +706,16 @@ try {
     }
     Find-Docker
     if ($Do -in 'stop', 'status', 'logs', 'update', 'claude' -and -not (Test-Path $List)) {
-        Stop-With "There is no world here yet. '$Call' makes one."
+        if (Test-Path (Join-Path $Bin 'worlds.cmd')) { Stop-With "There is no world here yet. '$Call' makes one." }
+        Stop-With "There is no world here. The line that makes one stands at $($Releases -replace '/releases$')"
     }
     switch ($Do) {
-        { $_ -in 'start', 'open', 'build' } { Start-Everything }
+        { $_ -in 'start', 'open', 'build' } {
+            if ($Do -ne 'build' -and (Test-Busy)) { Open-Page } else { Start-Everything }
+        }
         'newest' {        # only 'update' calls this, in the script it has just fetched
             $installed = Get-Setting AW_INSTALLED
-            if (Test-Newer $Version $installed) { Start-Everything }
+            if (Test-GoesOn $installed) { Start-Everything }
             else { Write-Host "You have the newest version, $installed." }
         }
         'stop' {

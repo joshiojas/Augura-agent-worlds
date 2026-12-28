@@ -373,6 +373,19 @@ class OwnClaudeCode(Thinking):
         self.assertNotIn("trouble", self.mind.ai())
         self.assertEqual(self.think().text, ANSWER)
 
+    def test_it_is_known_before_anybody_tries(self):
+        key = {"kind": "key", "provider": "openai", "model": "m-1"}
+        for ai, words in ((self.kind, "nobody is signed in"), (None, "No AI"), (key, "no key for OpenAI")):
+            self.signed("signed_out")
+            self.settings.put(ai=ai)
+            self.assertIn(words, self.mind.away().words)
+            self.assertEqual(self.mind.ai()["state"], "gone")
+            self.assertIn("trouble", self.mind.ai())
+        self.signed("signed_in")
+        self.settings.put(ai=self.kind)
+        self.assertIsNone(self.mind.away())
+        self.assertEqual((self.mind.ai()["state"], self.claw.server.asked), ("fine", []))
+
     def test_a_no_in_spite_of_the_sign_in_is_not_asked_for_again_at_once(self):
         self.says(500, "Third-party apps now draw from your extra usage, not your plan limits.")
         self.assertEqual(self.trouble().kind, "sign_in")

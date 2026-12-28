@@ -58,12 +58,17 @@ class Ollama(BaseHTTPRequestHandler):
             halves = said[:middle], said[middle:]
             parts = [{"message": {"role": "assistant", "content": half}, "done": False} for half in halves]
             counted = {"done_reason": "stop", "prompt_eval_count": 900, "eval_count": 40}
-            self.answer(*parts, {"message": {"content": ""}, "done": True} | counted)
+            if asked.get("stream") is False:
+                parts = [{"message": {"role": "assistant", "content": said}, "done": True} | counted]
+            else:
+                parts.append({"message": {"content": ""}, "done": True} | counted)
+            self.answer(*parts)
         elif self.path == "/api/pull":
             half = {"status": "pulling 0123", "digest": "sha256:0123", "total": 100, "completed": 50}
             whole = half | {"completed": 100}
-            self.answer({"status": "pulling manifest"}, half, whole, {"status": "success"}, wait=0.3)
-            self.models.append(asked["model"])
+            self.answer({"status": "pulling manifest"}, half, whole, wait=0.3)
+            self.models.append(asked["model"])      # the real one has it too before it says so
+            self.wfile.write(b'{"status": "success"}\n')
         else:
             self.answer({"done": True})
 

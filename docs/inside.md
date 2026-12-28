@@ -27,7 +27,8 @@ For people who change the engine. [How it works](how-it-works.md) comes first.
 | `web.py` | The server of the page: one-time link, session, checks of Host and Origin, `/api/state`, `/api/live`, `/api/do` |
 | `main.py` | Puts it together. `build()` is the only place that names the real parts |
 | `__main__.py` | `python -m worlds`: runs the engine. With a word behind it: `link`, `check FOLDER`, `healthz`, `compose`, `way`, `help` |
-| `pretend.py` | An AI from a script, rooms in a folder and a clock one can turn, for tests and for `python -m worlds.rehearse` |
+| `compose.py`, `way.py` | The list of containers, and the small relay to an Ollama on Linux |
+| `pretend.py`, `rehearse.py` | An AI from a script, rooms in a folder and a clock one can turn, for tests and for `python -m worlds.rehearse` |
 | `dev.py` | `AW_PRETEND=1 python -m worlds`: the whole engine and the page with an AI that throws dice. No OpenClaw, no Docker |
 
 ## What the modules promise each other
@@ -41,6 +42,7 @@ class Mind:
     def think(self, who: str, look: str, system: str, user: str, shape: dict, urgent: bool = False) -> Thought: ...
     narrow: bool                        # does this AI need the short page? It may ask Ollama, so read it outside of the ledger
     def rest(self, on: bool = True) -> None: ...             # the world is stopped: a local model leaves the memory
+    def away(self) -> Trouble | None: ...                    # why nobody can think, if that's known before anybody tries
 
 # rooms.py
 @dataclass
@@ -125,10 +127,16 @@ my-world compose`.
 | `AW_PORT` | the port on the computer, 8717 at first |
 | `AW_VERSION` | the version the images were built as |
 | `AW_OLLAMA` | where Ollama is: `http://host.docker.internal:11434`, or `unix:/wire/ollama.sock` on Linux |
+| `AW_WAY_TO` | on Linux, where the small container in between finds Ollama, `127.0.0.1:11434` at first |
 | `AW_MEMORY_GB`, `AW_CHIP` | what the script saw of the computer. Containers can't see it themselves |
 | `AW_OLLAMA_SEEN`, `AW_GRAPHICS_GB` | what else it saw: does Ollama answer there (`answers`, `installed`, `no`), and the memory of a graphics card |
-| `AW_FOLDER`, `AW_WORLDS`, `AW_PAGE`, `AW_CLAW`, `AW_ROOMS`, `AW_LISTEN` | for running the engine without Docker: its own folder, the worlds, the built page, OpenClaw's folder, the socket of the rooms, the address to listen on |
+| `AW_CLAUDE`, `AW_COMMAND` | `on` when OpenClaw may reach the internet for Claude Code, and how the command `worlds` is typed on this computer |
+| `AW_FOLDER`, `AW_WORLDS`, `AW_PAGE`, `AW_CLAW`, `AW_ROOMS`, `AW_LISTEN`, `AW_METER_PORT` | for running the engine without Docker: its own folder, the worlds, the built page, OpenClaw's folder, the socket of the rooms, the address to listen on, the port of the meter |
 | `AW_DEBUG` | `1` prints where in the program an error happened, line by line |
 
-In `/world`: `ledger.db`, `settings.json`, `keys.json`, `sessions.json`, `today.json`, `copies/<date>/` (the last seven days), `old/<date>/`
-(worlds that ended). Settings or keys that can't be read are put aside with `.broken` in the name and never deleted.
+In `/world`: `ledger.db`, `settings.json`, `keys.json`, `sessions.json`, `today.json`, `door/` (links nobody has used yet), `openclaw.secret`,
+`copies/<date>/` (the last seven days), `old/<date>/` (worlds that ended). Settings or keys that can't be read are put aside with `.broken`
+in the name. A key that is deleted on the page is deleted from such a file too.
+
+Every night at 04:00 of the world, looks, steps, news and events older than two weeks leave the ledger, so that it doesn't grow for ever. The
+newest 200 looks of each person and the newest 1,000 news and events stay. Money, texts, jobs and memories stay for good.

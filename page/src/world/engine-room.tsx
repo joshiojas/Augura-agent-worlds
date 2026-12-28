@@ -1,6 +1,6 @@
 // The AI behind everybody: how it's doing, how much it thought today, and what one can change about it.
 import { useState } from 'react'
-import { Dialog, Icon, Outcome, useAct } from '../bits.tsx'
+import { Copy, Dialog, Icon, Outcome, useAct } from '../bits.tsx'
 import { LimitFields } from '../setup/limits.tsx'
 import type { Limits, State } from '../types.ts'
 import { count, plural, roughly, seconds } from '../words.ts'
@@ -44,9 +44,21 @@ export function EngineRoom({ state, onClose, onChange }: { state: State; onClose
             {ai.trouble}
           </p>
         )}
+        {paused === 'ai' && (
+          <p>
+            Everybody waits, and nobody gets hungry meanwhile. The program tries again by itself every few minutes. You
+            can also try it now, or choose another AI.
+          </p>
+        )}
+        {paused === 'ai' && setup.ai?.kind === 'claude' && setup.claude.state !== 'signed_in' && (
+          <>
+            <p>For your own Claude Code, type this line in the terminal:</p>
+            <Copy text={setup.claude.command} />
+          </>
+        )}
         <p>
           {ai.seconds != null
-            ? `A thought takes about ${seconds(ai.seconds)}.`
+            ? `A thought takes ${seconds(ai.seconds)}.`
             : today.thoughts
               ? 'How long a thought takes stands here after the next one.'
               : 'Nobody has finished a thought yet.'}
@@ -73,22 +85,27 @@ export function EngineRoom({ state, onClose, onChange }: { state: State; onClose
             <Meter name="Cost today" now={0} most={null} words={`about $${today.cost.toFixed(2)}`} />
           )}
         </div>
+        <p className="quiet">Ollama, a key and Claude Code are counted apart, and each has a limit of its own.</p>
         <div className="buttons">
-          <button
-            type="button"
-            className="button main"
-            disabled={pause.busy}
-            onClick={() => pause.run({ do: paused ? 'go_on' : 'pause' })}>
-            <Icon name={paused ? 'play' : 'pause'} />
-            {paused ? 'Go on' : 'Pause everybody'}
-          </button>
+          {paused !== 'limit' && (
+            <button
+              type="button"
+              className="button main"
+              disabled={pause.busy}
+              onClick={() => pause.run({ do: paused ? 'go_on' : 'pause' })}>
+              <Icon name={paused ? 'play' : 'pause'} />
+              {paused === 'ai' ? 'Try again now' : paused ? 'Go on' : 'Pause everybody'}
+            </button>
+          )}
           <button type="button" className="button" onClick={onChange}>
             <Icon name="gear" />
             Choose another AI
           </button>
         </div>
-        <Outcome answer={pause.answer} />
-        <details>
+        <Outcome
+          answer={paused === 'ai' && pause.answer?.ok ? { ok: true, words: 'Somebody is trying it.' } : pause.answer}
+        />
+        <details open={paused === 'limit'}>
           <summary>Change the daily limit</summary>
           <LimitFields limits={limits} people={people.length} paid={setup.ai?.kind !== 'ollama'} onChange={setLimits} />
           <div className="buttons">
@@ -106,7 +123,7 @@ export function EngineRoom({ state, onClose, onChange }: { state: State; onClose
           <summary>Start over, or choose another world</summary>
           <p>
             Everybody forgets everything: chats, money, friendships. {plural(people.length, 'person', 'people')} begin
-            again from the first page. A copy of this world stays on your computer.
+            again from the first page. This world is kept in Docker, but no button brings it back yet.
           </p>
           <label className="tick">
             <input type="checkbox" checked={sure} onChange={(event) => setSure(event.target.checked)} />

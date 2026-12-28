@@ -21,6 +21,15 @@ export function read(hash: string): Route {
 export const write = (route: Route): string =>
   `#/${route.at}${'id' in route && route.id ? `/${encodeURIComponent(route.id)}` : ''}`
 
+/** Whether what lies behind in the browser's history is this page, and not where somebody was before. */
+let moved = false
+let instead = false
+export const hasMoved = () => moved
+window.addEventListener('hashchange', () => {
+  moved ||= !instead
+  instead = false
+})
+
 const watch = (changed: () => void) => {
   window.addEventListener('hashchange', changed)
   return () => window.removeEventListener('hashchange', changed)
@@ -29,7 +38,11 @@ const watch = (changed: () => void) => {
 export function useRoute(): [Route, (to: Route) => void] {
   const hash = useSyncExternalStore(watch, () => window.location.hash)
   const go = useCallback((to: Route) => {
-    window.location.hash = write(to).slice(1)
+    if (write(to) === window.location.hash) return
+    // From one person to the next, "Back" leads to where one was before the first of them.
+    instead = to.at === 'people' && read(window.location.hash).at === 'people'
+    if (instead) window.location.replace(write(to))
+    else window.location.hash = write(to).slice(1)
   }, [])
   return [read(hash), go]
 }

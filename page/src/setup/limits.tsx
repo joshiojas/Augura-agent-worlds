@@ -4,19 +4,15 @@ import type { Limits } from '../types.ts'
 import { count, plural } from '../words.ts'
 
 /**
- * How long a day of thoughts lasts, roughly: everybody looks up now and then by themselves, and half as often again
- * when woken.
+ * What a day's limit comes to. The engine spreads the thoughts over the day, and feel() in setup.py reckons the same
+ * way: 16.5 hours awake, seven thoughts of ten begun by themselves, 2,500 tokens each.
  */
-export function hoursOf(limits: Limits, people: number): number {
-  const every = limits.pace === 'lively' ? 150 : 420
-  return limits.thoughts_a_day / ((Math.max(1, people) * 3600 * 1.5) / every)
-}
-
-export function lasts(limits: Limits, people: number): string {
-  const hours = hoursOf(limits, people)
-  if (hours >= 17) return 'That is enough for the whole day.'
-  if (hours < 1) return 'That is less than an hour. Then they rest until the next day.'
-  return `That is roughly ${plural(Math.round(hours), 'hour')} of life. Then they rest until the next day.`
+export function often(limits: Limits, people: number): string {
+  const most = Math.min(limits.thoughts_a_day, (limits.tokens_a_day ?? Infinity) / 2500)
+  const minutes = (people * 16.5 * 60) / (0.7 * most)
+  if (minutes <= (limits.pace === 'lively' ? 100 / 60 : 5)) return 'That is plenty for a whole day.'
+  const every = minutes < 90 ? plural(Math.round(minutes), 'minute') : plural(Math.round(minutes / 60), 'hour')
+  return `Spread over the day, each of them looks up about every ${every}, and when something happens to them.`
 }
 
 const STEPS = [100, 200, 400, 600, 1000, 1500, 2000, 3000, 5000, 8000, 12000]
@@ -46,8 +42,8 @@ export function LimitFields({
         value={limits.pace}
         onChange={(pace) => onChange({ ...limits, pace })}
         options={[
-          { id: 'calm', title: 'Calm', words: 'Good to have open beside your work.' },
-          { id: 'lively', title: 'Lively', words: 'Something happens all the time.' },
+          { id: 'calm', title: 'Calm', words: 'The AI rests in between. Good beside your work.' },
+          { id: 'lively', title: 'Lively', words: 'The AI may be busy nearly all the time.' },
         ]}
       />
       <label className="field">
@@ -63,7 +59,10 @@ export function LimitFields({
           aria-valuetext={`${count(thoughts)} thoughts`}
           onChange={(event) => onChange({ ...limits, thoughts_a_day: STEPS[Number(event.target.value)] as number })}
         />
-        <small>A thought is one person looking up once. {lasts(limits, people)}</small>
+        <small>
+          A thought is one person looking up once. {often(limits, people)} When the thoughts are used up, everybody rests
+          until the next day.
+        </small>
       </label>
       <label className="field short">
         <span>At most this many tokens a day</span>

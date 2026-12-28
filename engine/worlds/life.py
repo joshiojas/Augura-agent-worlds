@@ -37,11 +37,37 @@ FAST = {"calm": 0.5, "lively": 0.85}  # how much of the time the AI may be busy
 LEAST_GAP = {"calm": 5 * MINUTE, "lively": 100 * 1000}  # between two looks somebody begins by themselves
 WOKEN_GAP = {"calm": 40 * 1000, "lively": 15 * 1000}  # between any two looks of one person
 MOST_GAP = 90 * MINUTE
-HELD_FIRST, HELD_MOST = 20 * 1000, 10 * MINUTE  # how long to leave an AI alone that doesn't answer
+HELD_FIRST, HELD_MOST = 20 * 1000, 3 * MINUTE  # how long to leave an AI alone that doesn't answer
+MISSES = 3  # so many thoughts in a row that came to nothing, and the world stands still
+FOR_ALL = ("gone", "sign_in", "limit", "busy")  # troubles that have nothing to do with whose thought it was
+RUBBISH = "The AI answers, but nobody here can make sense of it. Perhaps another model does better."
+KEPT = 14 * 24 * HOUR  # how long the ledger keeps what nobody can see any more
+LONGEST_SLEEP = 16 * HOUR  # whoever would sleep longer was put to bed by another clock
 OURS = "That went wrong here, and it wasn't your doing."
 CUT_OFF = "It was cut off in the middle. It may have finished and it may not."
 
 steps.add(Wake("after_pause", "Some time has gone by since you last looked up."), Wake("go_on"))
+
+
+def sweep(m, late):
+    """Looks, and what was seen and heard, would let the ledger grow for ever. The page shows the newest 200 looks of
+    somebody and 120 events. The money, the texts, the jobs and what they keep in mind stay for good."""
+    old = m.now.t - KEPT
+    for table in ("news", "event"):  # never all of them, or the numbers would begin again
+        m.db.execute(f"DELETE FROM {table} WHERE t<? AND id<=(SELECT max(id) FROM {table})-1000", (old,))
+    looks = [
+        row[0]
+        for row in m.db.execute(
+            "SELECT id FROM look l WHERE t<? AND state IN ('done','failed') AND n<=(SELECT max(n) FROM look WHERE"
+            " who=l.who)-200 AND NOT EXISTS (SELECT 1 FROM step WHERE look=l.id AND op='write_note' AND state='ok')",
+            (old,),
+        )
+    ]
+    m.db.executemany("DELETE FROM step WHERE look=?", [(look,) for look in looks])
+    m.db.executemany("DELETE FROM look WHERE id=?", [(look,) for look in looks])
+
+
+steps.add(steps.Daily("sweep", lambda world: 4 * 60, sweep))
 
 
 class Stopped(Exception):
@@ -165,8 +191,10 @@ class Life:
         self.pace = Pace(self)
         self.time_lock = threading.RLock()
         self.ahead, self.paused, self.frozen, self.resumed = time["ahead"], time["paused"], None, time["resumed"]
+        self.last_real, self.jumped = int(now()), False
         self.held = None  # an AI that doesn't answer, or a limit: {"why", "words", "kind", "until", "tries"}
-        self.slow = 0  # answers in a row that took too long
+        self.slow = False  # the last thought took too long
+        self.missed = 0  # thoughts in a row that came to nothing
         self.looking = set()  # who is in the middle of a look
         self.probe = None  # who tries for all whether the AI is back
         self.beat = 0
@@ -189,7 +217,20 @@ class Life:
 
     def t(self):
         with self.time_lock:
-            return self.frozen if self.frozen is not None else int(self.real()) + self.ahead
+            self._notice_gap()
+            return self.frozen if self.frozen is not None else self.last_real + self.ahead
+
+    def _notice_gap(self):
+        """A laptop that was closed: the clock jumped although nobody stopped the world. Whoever asks for the time
+        first notices, and until the clock's lane has seen to it, it's still the moment before."""
+        now = int(self.real())
+        last, self.last_real = self.last_real, now
+        if -GAP < now - last < GAP:
+            return
+        if self.held:
+            self.held["until"] = 0  # reckoned by a clock that no longer holds
+        if self.frozen is None:
+            self.frozen, self.jumped = last + self.ahead, True
 
     def when(self, t=None):
         return steps.when(int(self.real()), self.t() if t is None else t, self.zone, self.living["first_date"])
@@ -222,8 +263,9 @@ class Life:
         """Time runs again. A story goes on at the minute in which it stopped. A world that lives by the real clock
         finds that it's later."""
         with self.time_lock:
-            before, now = self.frozen, int(self.real())
-            if before is None:
+            self._notice_gap()
+            before, now = self.frozen, self.last_real
+            if before is None or self.paused or self.held:
                 return
             if self.living["clock"] == "story":
                 missing, self.ahead = now + self.ahead - before, before - now
@@ -242,13 +284,14 @@ class Life:
         self.resumed = m.now.t
         hours = round(abs(missing) / HOUR)
         long = f"{hours} hours" if hours > 1 else "an hour" if hours else f"{round(abs(missing) / MINUTE)} minutes"
+        what = f"The world stood still for {long}" if missing > 0 else f"The clock of this computer went back by {long}"
         if self.living["clock"] == "story":
-            m.event("world", f"The world stood still for {long} and goes on where it stopped.")
+            m.event("world", f"{what}. The story goes on where it stopped.")
             up = db.execute("SELECT id FROM person WHERE activity IN ('up','rest') ORDER BY looked LIMIT 2").fetchall()
             for n, row in enumerate(up):  # whoever opens the page again shall see that it goes on
                 m.wake(row["id"], "go_on", 2 + 20 * n)
             return
-        m.event("world", f"The world stood still for {long}. Now it's {m.now.weekday}, {m.now.clock}.")
+        m.event("world", f"{what}. Now it's {m.now.weekday}, {m.now.clock}.")
         for n, who in enumerate(self.world.people):
             self._catch_up(db, who, before, missing > 6 * HOUR, n)
 
@@ -257,10 +300,11 @@ class Life:
         rich or hungry."""
         old, m = self.moment(db, who, t=before), self.moment(db, who)
         row = old.row()
-        sleeping_on = row["activity"] == "sleep" and row["until"] and row["until"] > m.now.t
-        if sleeping_on:
-            return
         energy = old.energy()
+        if row["activity"] == "sleep" and 0 < (row["until"] or 0) - m.now.t < LONGEST_SLEEP:
+            if before > m.now.t:  # the clock went back, and sleep doesn't make anybody tired
+                db.execute("UPDATE person SET energy=?, energy_t=? WHERE id=?", (energy, m.now.t, who))
+            return
         if row["activity"] == "sleep":
             m._be("up", None, {})
         else:
@@ -281,12 +325,21 @@ class Life:
 
     def tick(self):
         """Once a second. Does what is due, thinks about nothing, and gives who may look up now."""
-        self._notice_gap()
+        if self.store.full and self._still_full():
+            return []
+        now = self.when()
+        if self.jumped:
+            self.jumped = False
+            self._thaw()
+            now = self.when()
         if self.frozen is not None:
             return self._may_probe()
-        now = self.when()
         with self.store.read() as db:
             people = db.execute("SELECT * FROM person").fetchall()
+        away = getattr(self.mind, "away", lambda: None)()  # said now, and not when the first of them wants to think
+        if away and any(ACTIVITIES[row["activity"]].alert for row in people):  # whoever sleeps needs no AI
+            self._hold("ai", away.kind, away.words, None)
+            return []
         for row in people:
             if row["until"] and row["until"] <= now.t:
                 self._do(row["id"], self._end_activity)
@@ -299,15 +352,14 @@ class Life:
                 self._keep_time(db)
         return self._ready(now)
 
-    def _notice_gap(self):
-        """A laptop that was closed: the clock jumped although nobody stopped the world."""
+    def _still_full(self):
+        """On a full disk nothing can be written down, so no time goes by either."""
         with self.time_lock:
-            now = int(self.real())
-            last, self.last_real = getattr(self, "last_real", now), now
-            if self.frozen is not None or -GAP < now - last < GAP:
-                return
-            self.frozen = last + self.ahead
-        self._thaw()
+            if self.frozen is None:
+                self.frozen, self.jumped = self.t(), True
+        with self.store.write() as db:
+            self._keep_time(db)
+        return self.store.full
 
     def _do(self, who, what, only_if=True):
         if not only_if:
@@ -370,7 +422,8 @@ class Life:
             try:
                 with self.store.write() as db:
                     db.execute("INSERT INTO daily VALUES(?,?,?)", (event.name, date, now.t))
-                    event.act(self.moment(db), due <= self.resumed and self.resumed > self.living["began_t"])
+                    late = due <= self.resumed and self.resumed > self.living["began_t"]
+                    event.act(self.moment(db, key=date), late)  # the day it was due, which can be yesterday
             except Exception:  # noted all the same, or it would fail again every second
                 self.fault(f"The daily event {event.name} went wrong")
                 with self.store.write() as db:
@@ -385,7 +438,10 @@ class Life:
             for row in db.execute("SELECT * FROM person").fetchall():
                 if row["id"] in self.looking:
                     continue
-                if db.execute("SELECT 1 FROM look WHERE who=? AND state='answered'", (row["id"],)).fetchone():
+                open_look = db.execute(  # in these very words, or SQLite reads through every look there ever was
+                    "SELECT state FROM look WHERE who=? AND state IN ('asking','answered')", (row["id"],)
+                ).fetchone()
+                if open_look and open_look["state"] == "answered":
                     urgent.append((0, row["id"]))  # its steps were interrupted
                     continue
                 due, presses = self.due(db, row, now)
@@ -469,7 +525,7 @@ class Life:
                 look = self._think(look, ask)
             if look is not None:
                 with self.acting():
-                    if self.frozen is None:
+                    if self.frozen is None or self.probe == who and not self.paused:
                         self._carry_on(look)
         except Stopped:
             pass
@@ -477,6 +533,8 @@ class Life:
             self.fault(f"A look of {who} went wrong")
             self._quietly_give_up(who)
         finally:
+            with self.time_lock:  # whatever came of it, the next one may try
+                self.probe = None if self.probe == who else self.probe
             self.looking.discard(who)
             self.wake_clock.set()
 
@@ -534,18 +592,18 @@ class Life:
                     self._trouble(look, trouble)
                 return None
             with self.acting():
-                self._answered()
                 self._count(look, thought)
                 try:
                     answer = reads.parse(thought.text)
                 except reads.Garbled as why:
                     again = (str(why), str(thought.text))
                     if attempt:
-                        self._give_up(look, f"garbled: {why}", pressing=False)
+                        self._came_to_nothing(look, "garbled", RUBBISH, None, f"garbled: {why}")
                         return None
                     with self.store.read() as db:
                         system, user, shape = reads.page(self.moment(db, who, look["id"]), again)
                     continue
+                self._answered()
                 return self._keep(look, answer)
 
     def _count(self, look, thought):
@@ -745,18 +803,28 @@ class Life:
         again_at = getattr(trouble, "again_at", None)
         if not hasattr(trouble, "kind"):
             self.fault(f"The AI of {look['who']} had a fault", trouble)
-        if kind == "slow":
-            self.slow += 1
-        if kind in ("gone", "sign_in", "limit") or kind == "slow" and self.slow >= 3:
+        if kind in ("too_long", "refused"):  # that was about this one page. The AI is there
+            self._answered()
+            self._give_up(look, kind, pressing=False)
+        else:
+            self._came_to_nothing(look, kind, words, again_at, kind)
+
+    def _came_to_nothing(self, look, kind, words, again_at, why):
+        """Now and then that happens. Three in a row, or a trouble that everybody has, and the world stands still."""
+        self.missed += 1
+        self.slow = kind == "slow"
+        if kind in ("gone", "sign_in", "limit") or self.held or self.missed >= MISSES:
             self._hold("limit" if kind == "limit" else "ai", kind, words, again_at)
-            with self.store.write() as db:  # nothing is lost: what had woken them still stands there
-                db.execute("UPDATE look SET state='failed', failed=? WHERE id=?", (kind, look["id"]))
-            return
-        self.probe = None if self.probe == look["who"] else self.probe
-        wait = MINUTE
+            if kind in FOR_ALL:
+                with self.store.write() as db:  # as if it had never begun: what had woken them still stands there, and
+                    # an AI that is away for a week doesn't leave a row for every try
+                    db.execute("DELETE FROM look WHERE id=? AND tries=0", (look["id"],))
+                    db.execute("UPDATE look SET state='failed', failed=? WHERE id=?", (kind, look["id"]))
+                return
+        wait = MINUTE  # it may have been their page, so that somebody else tries next
         if kind == "busy":
             wait = min(max(20 * 1000, (again_at or 0) - int(self.real())), HELD_MOST)
-        self._give_up(look, kind, pressing=kind in ("busy", "slow"), wait=wait)
+        self._give_up(look, why, pressing=kind in ("busy", "slow"), wait=wait)
 
     def _hold(self, why, kind, words, again_at):
         """The world stands still until the AI is back. Nobody gets tired or pays rent for a time in which nobody
@@ -791,8 +859,8 @@ class Life:
         return []
 
     def _answered(self):
-        """The AI is there."""
-        self.slow = 0
+        """The AI is there, and makes sense."""
+        self.slow, self.missed = False, 0
         with self.time_lock:
             was, self.held, self.probe = self.held, None, None
         if was and not self.paused:
@@ -949,7 +1017,7 @@ class Pace:
             used,
             db.execute("SELECT coalesce(sum(tries),0) FROM look WHERE day=? AND t<=?", (now.day, now.t)).fetchone()[0],
         )
-        if now.t - gone * MINUTE < life.living["began_t"]:  # the first day begins with the story
+        if now.t - gone * MINUTE < life.living["began_t"] <= now.t:  # the first day begins with the story
             late = min(long - 1, int((life.living["began_t"] - (now.t - gone * MINUTE)) / MINUTE))
             gone, long = gone - late, long - late
         part = 1 if gone >= long else max(0, gone / long)  # below zero when the real clock was turned back

@@ -7,8 +7,11 @@ says what you should see after each step, and what to do if you see something el
 
 - **Never ask for a password, an API key or a sign-in code in the chat, and never type one in for them.** Keys belong into the setup
   page, which the person opens in their own browser. For Claude Code they sign in themselves.
-- The line that starts everything prints a link to the page. Give it to the person. It works once, for ten minutes. The same command
-  prints a new one.
+- The line that starts everything runs for some minutes the first time. Run it in the background and read along what it prints. Don't
+  cut it off, and don't start it twice.
+- It prints the link to the page long before it has finished, and a fresh one at the end. Give the first one to the person as soon as it is
+  there. It works once, for ten minutes. If their browser has opened the page by itself, it is used up.
+  `~/.augura-worlds/bin/worlds` prints a new one.
 - Choosing the AI and the world is for the person to do, on the page. Don't choose for them.
 - `~/.augura-worlds/bin/worlds status` tells you what is running, `logs` what went wrong.
 - Don't delete anything and don't run `remove` unless they ask for it. It deletes the people and all they own.

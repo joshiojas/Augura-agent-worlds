@@ -113,8 +113,8 @@ def owed(m, row=None):
 
 
 def _rent(m, late):
-    """Everybody pays for the night that begins the day. late: the hour went by while the world stood still, so nobody
-    could earn it."""
+    """Everybody pays for the night that begins the day, whose date is the key. late: the hour went by while the world
+    stood still, so nobody could earn it."""
     for who in m.world.people:
         one = m.of(who)
         if one.row()["has_room"]:
@@ -131,7 +131,7 @@ def _pay(m, late):
         record(
             m.db,
             m.now,
-            f"rent-{m.who}-{m.now.date}",
+            f"rent-{m.who}-{m.key}",
             "rent",
             {f"purse:{m.who}": -paid * each, "outside:rent": paid * each},
             "Rent for the room." if paid < 2 else f"Rent for {paid} nights.",

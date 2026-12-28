@@ -31,6 +31,9 @@ trap 'kill $door 2>/dev/null; rm -f "${TMPDIR:-/tmp}/door.$$"' EXIT
 sleep 1
 port=$(cat "${TMPDIR:-/tmp}/door.$$")
 computer=$(docker network inspect "${name}_front" -f '{{(index .IPAM.Config 0).Gateway}}')
+# On a Mac that is only the little Linux in between, and Docker has another way to the Mac itself
+[ "$(uname -s)" != Darwin ] || computer=$(docker exec "$name-world-1" python -c \
+  "import socket; print(socket.gethostbyname('host.docker.internal'))")
 
 yes_or_no yes "the world reaches this computer" world_calls "$computer" "$port"
 yes_or_no no "openclaw reaches this computer" openclaw_calls "$computer" "$port"

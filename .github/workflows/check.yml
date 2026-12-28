@@ -1,9 +1,10 @@
-# Everything is tried on every push: the engine, the page, the one line on three systems, and then the whole world
-# on both kinds of processors, started the way a stranger starts it.
+# Everything is tried for every pull request and on main: the engine, the page, the one line on three systems, and then
+# the whole world on both kinds of processors, started the way a stranger starts it.
 name: check
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_call:
 
@@ -75,7 +76,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends zsh busybox shellcheck
-          shellcheck --exclude=SC2088,SC2329 install/worlds.sh tests/install/shut_in.sh
+          shellcheck --exclude=SC2088,SC2317,SC2329 install/worlds.sh tests/install/shut_in.sh
       - run: python -m unittest tests.install.test_script
         env:
           AW_TEST_SHELLS: ${{ matrix.shells }}

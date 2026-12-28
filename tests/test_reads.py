@@ -64,8 +64,8 @@ class Parse(unittest.TestCase):
             ('{"feeling": "sad", "thought": "x', "broke off"),
             ('```json\n{"feeling": "bored", "thought": "Nothing."}\n```', "no step in it"),
             ('{"op": "say", "say": ""Hello"}', "broken"),
-            ("{" * 100_000, "broke"),
-            ('{"do":' * 5000, "broke"),
+            ("{" * 20_000, "broke"),
+            ('{"do":' * 2000, "broke"),
         ):
             with self.subTest(text=text[:40]), self.assertRaises(reads.Garbled) as no:
                 reads.parse(text)

@@ -3,7 +3,8 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import { Figure } from '../people/figure.tsx'
 import { lookOf, moodOf } from '../people/looks.ts'
 import type { Person, Picture } from '../types.ts'
-import { BUBBLE, bubbles, widthOf, type Bubble, type Heads } from './bubbles.ts'
+import { short } from '../words.ts'
+import { namesApart, BUBBLE, bubbles, labelWidth, type Bubble, type Heads } from './bubbles.ts'
 import { Counter, Front, Glow, Houses, Lit, WINDOWS } from './lane.tsx'
 import { lightAt } from './light.ts'
 import { Sky } from './sky.tsx'
@@ -22,6 +23,22 @@ export function useStill(): boolean {
     return () => wish?.removeEventListener('change', heard)
   }, [])
   return still
+}
+
+/** The window is the one somebody works in. Next to other work the small movements rest, they would eat the battery. */
+function useLookedAt(): boolean {
+  const [looked, set] = useState(() => document.hasFocus())
+  useEffect(() => {
+    const here = () => set(true)
+    const away = () => set(false)
+    window.addEventListener('focus', here)
+    window.addEventListener('blur', away)
+    return () => {
+      window.removeEventListener('focus', here)
+      window.removeEventListener('blur', away)
+    }
+  }, [])
+  return looked
 }
 
 function useSize() {
@@ -114,12 +131,12 @@ function Mark({ state }: { state: Person['state'] }) {
 
 function Label({ x, y, name, scale }: { x: number; y: number; name: string; scale: number }) {
   const px = 1 / scale
-  const wide = (widthOf(name, 12.5) + 14) * px
+  const wide = labelWidth(name) * px
   return (
     <g transform={`translate(${x} ${y})`} className="label">
       <rect x={-wide / 2} y="0" width={wide} height={18 * px} rx={9 * px} fill="#0b1122" opacity=".78" />
       <text x="0" y={13 * px} textAnchor="middle" fontSize={12.5 * px} fill="#f5e9d3">
-        {name}
+        {short(name)}
       </text>
     </g>
   )
@@ -259,6 +276,7 @@ export function Stage({
 }: StageProps) {
   const [box, { wide, high }] = useSize()
   const still = useStill()
+  const looked = useLookedAt()
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000)
@@ -299,8 +317,8 @@ export function Stage({
   const words = picture ? bubbles(picture.feed, view, { speaks, heads, now, most, roof, nameOf }) : []
   usePan(box, view, words[0])
 
-  const awake = people.some((one) => one.at === 'stall' && one.state !== 'asleep' && one.state !== 'gone')
-  const shop = people.some((one) => one.at === 'tailor' && one.state !== 'asleep' && one.state !== 'gone')
+  const awake = people.some((one) => one.at === 'stall' && one.state !== 'asleep')
+  const shop = people.some((one) => one.at === 'tailor' && one.state !== 'asleep')
   const outside = people
     .filter((one) => spots[one.id] && spots[one.id]?.behind === null)
     .sort((a, b) => (spots[a.id]?.y ?? 0) - (spots[b.id]?.y ?? 0))
@@ -318,7 +336,17 @@ export function Stage({
             reads={spot.reads === true}
           />
           <Mark state={one.state} />
-          {spot.behind !== 'counter' && <Label x={0} y={9} name={one.name} scale={view.scale} />}
+        </g>
+      </Walker>
+    )
+  }
+  /** The names come after everybody, so that nobody stands in front of one. */
+  const label = (one: Person) => {
+    const spot = spots[one.id] as Spot
+    return (
+      <Walker key={one.id} x={spot.x} y={spot.y} still={still}>
+        <g className={onPerson ? 'figure' : undefined} onClick={onPerson && (() => onPerson(one.id))}>
+          <Label x={0} y={9} name={one.name} scale={view.scale} />
         </g>
       </Walker>
     )
@@ -334,14 +362,14 @@ export function Stage({
         viewBox={`${view.x} ${view.y} ${view.wide} ${view.high}`}
         width={Math.round(view.wide * view.scale)}
         height={Math.round(high)}
-        className={picture?.paused ? 'scene still' : 'scene'}
+        className={picture?.paused || !looked ? 'scene still' : 'scene'}
         role="img"
         aria-label={describe(picture, people)}
         focusable="false">
         <Sky light={light} minute={quarter} />
         {drawn ? (
           <>
-            <Houses dark={light.dark} />
+            <Houses dark={light.dark} shop={shop} />
             <Lit lamps={light.lamps} open={open} shop={shop} quiet={!awake} />
           </>
         ) : (
@@ -371,11 +399,12 @@ export function Stage({
         {drawn && (
           <>
             <Counter awake={awake} />
-            {behind[0] && <Label x={552} y={722} name={behind[0].name} scale={view.scale} />}
             <Front open={open} lamps={light.lamps} shop={shop} quiet={!awake} />
           </>
         )}
         {outside.map(walk)}
+        {drawn && open && behind[0] && <Label x={552} y={722} name={behind[0].name} scale={view.scale} />}
+        {(drawn ? outside : namesApart([...outside].reverse(), spots, view.scale)).map(label)}
         {drawn && <Glow open={open && awake} lamps={light.lamps} />}
         <g pointerEvents="none">
           {[...words].reverse().map((bubble) => (
@@ -417,9 +446,11 @@ function usePan(box: { current: HTMLDivElement | null }, view: View, newest: Bub
 
 function describe(picture: Picture | null, people: readonly Person[]): string {
   if (!picture) return 'A small street at dusk. The stall is still closed.'
-  const where = (one: Person) => picture.places.find((place) => place.id === one.at)?.name ?? one.at
+  const where = (one: Person) => {
+    const place = picture.places.find((other) => other.id === one.at)
+    return place?.private ? `in ${place.name}` : `at ${place?.name ?? 'some other place'}`
+  }
   const lines = people
-    .filter((one) => one.state !== 'gone')
-    .map((one) => `${one.name} is at ${where(one)}${one.state === 'asleep' ? ', asleep' : ''}.`)
+    .map((one) => `${one.name} is ${where(one)}${one.state === 'asleep' ? ', asleep' : ''}.`)
   return `${picture.world.title}. ${lines.join(' ')}`
 }

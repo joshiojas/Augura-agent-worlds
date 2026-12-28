@@ -4,10 +4,10 @@ import { Icon, useAct, type IconName } from '../bits.tsx'
 import { clockOf, partOfDay, useMinute } from '../clock.ts'
 import type { Live } from '../live.ts'
 import { NamesFrom } from '../names.tsx'
-import { useRoute, type Route } from '../route.ts'
+import { hasMoved, useRoute, type Route } from '../route.ts'
 import { Stage } from '../scene/stage.tsx'
 import type { Picture, State } from '../types.ts'
-import { count } from '../words.ts'
+import { count, short } from '../words.ts'
 import { Board } from './board.tsx'
 import { ChatList, ChatView } from './chats.tsx'
 import { DeedDialog, type Deed } from './deeds.tsx'
@@ -37,7 +37,11 @@ function Heading({ picture, minute, onEngine }: { picture: Picture; minute: numb
         </p>
       </div>
       <div className="heading-buttons">
-        <button type="button" className="glass" disabled={busy} onClick={() => run({ do: paused ? 'go_on' : 'pause' })}>
+        <button
+          type="button"
+          className="glass"
+          disabled={busy}
+          onClick={() => (paused && paused !== 'you' ? onEngine() : run({ do: paused ? 'go_on' : 'pause' }))}>
           <Icon name={paused ? 'play' : 'pause'} />
           {paused ? 'Go on' : 'Pause'}
         </button>
@@ -62,7 +66,8 @@ function Stopped({ state, onEngine }: { state: State; onEngine: () => void }) {
       : picture.paused === 'limit'
         ? [
             'That was enough for today',
-            `They had ${count(picture.ai.today.thoughts)} thoughts. They go on tomorrow, or now with a higher limit.`,
+            picture.ai.trouble ||
+              `They had ${count(picture.ai.today.thoughts)} thoughts. They go on tomorrow, or now with a higher limit.`,
           ]
         : [
             'Nobody can think right now',
@@ -133,11 +138,10 @@ export function World({ live }: { live: Live & { state: State & { picture: Pictu
   const scene = useMemo(() => ({ ...picture, feed }), [picture, feed])
 
   const person = route.at === 'people' ? picture.people.find((one) => one.id === route.id) : undefined
-  const present = person?.state === 'gone' ? undefined : person
   const chat = route.at === 'chats' && route.id ? picture.chats.find((one) => one.id === route.id) : undefined
   const tab = route.at === 'chats' || route.at === 'board' ? route.at : 'story'
   const waiting = picture.jobs.filter((one) => one.waits_for_you).length
-  const back = (to: Route) => () => (window.history.length > 1 && window.location.hash ? window.history.back() : go(to))
+  const back = (to: Route) => () => (hasMoved() ? window.history.back() : go(to))
   useEffect(() => {
     document.title = `${clockOf(minute)} ${picture.world.title}`
   }, [minute, picture.world.title])
@@ -156,7 +160,7 @@ export function World({ live }: { live: Live & { state: State & { picture: Pictu
           {person ? (
             <PersonView key={person.id} person={person} picture={picture} onBack={back({ at: 'story' })} />
           ) : chat ? (
-            <ChatView key={chat.id} chat={chat} picture={picture} heard={heard} onBack={() => go({ at: 'chats' })} />
+            <ChatView key={chat.id} chat={chat} onBack={() => go({ at: 'chats' })} />
           ) : (
             <>
               <nav className="tabs" aria-label="Views">
@@ -173,19 +177,19 @@ export function World({ live }: { live: Live & { state: State & { picture: Pictu
                   </a>
                 ))}
               </nav>
-              {tab === 'story' && <Story picture={picture} heard={heard} />}
+              {tab === 'story' && <Story picture={picture} />}
               {tab === 'chats' && <ChatList picture={picture} />}
               {tab === 'board' && <Board jobs={picture.jobs} onNew={() => setDeed({ kind: 'job' })} />}
             </>
           )}
           <div className="deeds" role="group" aria-label="What you can do">
-            <button type="button" onClick={() => setDeed({ kind: 'note', to: present?.id })}>
+            <button type="button" onClick={() => setDeed({ kind: 'note', to: person?.id })}>
               <Icon name="pen" />
-              {present ? `Note for ${present.name}` : 'Leave a note'}
+              {person ? `Note for ${short(person.name)}` : 'Leave a note'}
             </button>
-            <button type="button" onClick={() => setDeed({ kind: 'gift', to: present?.id })}>
+            <button type="button" onClick={() => setDeed({ kind: 'gift', to: person?.id })}>
               <Icon name="coin" />
-              {present ? `Money for ${present.name}` : 'Give money'}
+              {person ? `Money for ${short(person.name)}` : 'Give money'}
             </button>
             <button type="button" onClick={() => setDeed({ kind: 'job' })}>
               <Icon name="pin" />
@@ -194,9 +198,10 @@ export function World({ live }: { live: Live & { state: State & { picture: Pictu
           </div>
         </main>
       </div>
-      {deed && <DeedDialog deed={deed} onClose={() => setDeed(null)} />}
+      {deed && <DeedDialog deed={deed} people={picture.people} onClose={() => setDeed(null)} />}
       {engine && (
         <EngineRoom
+          key={state.setup.ai?.kind}
           state={state}
           onClose={() => setEngine(false)}
           onChange={() => {

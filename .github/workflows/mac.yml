@@ -1,0 +1,67 @@
+# The whole world on a Mac, once with a real Docker: build it, start it, find the Ollama of the Mac, and away again.
+# GitHub's Macs with an Apple chip can't run a Docker, so this one is an Intel, and its Docker comes from Colima, because
+# Docker Desktop wants somebody who clicks. It stands beside the other checks, a release doesn't wait for it.
+name: mac
+
+on:
+  push:
+    branches: [main]
+    paths: ['install/**', 'tests/install/**', 'engine/worlds/compose.py', '.github/workflows/mac.yml']
+  pull_request:
+    paths: ['install/**', 'tests/install/**', 'engine/worlds/compose.py', '.github/workflows/mac.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash        # named, so that a step also fails when the first part of a pipe fails
+
+jobs:
+  world:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      AW_NO_OPEN: '1'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Docker
+        run: |
+          brew install --quiet colima docker docker-compose docker-buildx
+          mkdir -p ~/.docker/cli-plugins
+          for plugin in compose buildx; do
+            ln -sf "$(brew --prefix)/opt/docker-$plugin/bin/docker-$plugin" ~/.docker/cli-plugins/
+          done
+          colima start --cpu 4 --memory 6
+      - name: Build and start
+        run: |
+          nohup python3 tests/install/fake_ollama.py 11434 > ollama.log 2>&1 &
+          ./install/worlds.sh --build | tee said.txt
+      - name: Walk through the first steps, with an Ollama that only listens on 127.0.0.1
+        run: python3 tests/install/walk.py --pull --model qwen3.5:4b "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+      - name: The people's side is shut in
+        run: tests/install/shut_in.sh
+      - name: Stop, start again, and everybody is still there
+        run: |
+          ~/.augura-worlds/bin/worlds stop
+          ~/.augura-worlds/bin/worlds | tee said.txt
+          python3 tests/install/walk.py --again "$(grep -o 'http://127[^ ]*#[^ ]*' said.txt)"
+      - name: What the programs said
+        if: always()
+        run: |
+          docker info || true
+          ~/.augura-worlds/bin/worlds status || true
+          ~/.augura-worlds/bin/worlds logs || true
+      - name: Away with everything
+        run: |
+          ~/.augura-worlds/bin/worlds remove --yes
+          test ! -e ~/.augura-worlds
+          test -z "$(docker ps -aq)$(docker volume ls -q)"

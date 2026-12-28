@@ -24,7 +24,7 @@ Money, rent, energy, time and who heard what are kept by code. An AI can say tha
 | --- | --- | --- |
 | `world` | The engine: the clock, the ledger, the chats, the rules, the page you look at, and the meter every thought goes through | Your Ollama or the AI company you chose |
 | `openclaw` | One [OpenClaw](https://openclaw.ai) gateway in which every person is an agent of their own. It does the thinking and nothing else: its own tools are off | Only `world` |
-| `rooms` | Everybody's own room: a folder and a Linux user for each person | Nothing. It has no network at all |
+| `rooms` | The rooms of those who write notes or use a computer: a folder and a Linux user for each of them | Nothing. It has no network at all |
 
 On Linux a fourth, tiny one carries calls to an Ollama that listens on `127.0.0.1` only.
 

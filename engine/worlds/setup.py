@@ -276,9 +276,10 @@ class Setup:
         seen = self.env.get("AW_OLLAMA_SEEN", "")
         if seen == "answers":
             return (
-                "Ollama runs on this computer, but the world can't reach it from its container. "
-                "Close Ollama and open it again. "
-                "If that doesn't help, start the world again from the terminal."
+                "Ollama runs on this computer, but the world can't reach it. "
+                "Stop the world in the terminal and start it again. "
+                'If that doesn\'t help, switch on "Expose Ollama to the network" in Ollama\'s settings. '
+                "Everybody in your network can use it then."
             )
         if seen == "installed":
             return "Ollama is on this computer but isn't running. Open it, this page notices by itself."
@@ -327,10 +328,10 @@ class Setup:
 
     def _arrived(self, model: str) -> None:
         """The first one is used at once. Whoever has an AI that works, or is just trying one, chooses alone."""
-        self.look()
-        ai, trial = self.settings.ai, self.trial()
-        if ai is None or ai["kind"] == "ollama" and (not trial or trial["state"] == "bad"):
-            self.use({"kind": "ollama", "provider": None, "model": model})
+        have = next((row["name"] for row in self.look()["models"] if same(row["name"], model)), None)
+        ai, trial = self.settings.ai, self.trial()                  # not in the list: it runs at ollama.com
+        if have and (ai is None or ai["kind"] == "ollama" and (not trial or trial["state"] == "bad")):
+            self.use({"kind": "ollama", "provider": None, "model": have})
 
     # == choosing ==
 

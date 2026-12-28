@@ -129,7 +129,7 @@ const HOUSE = (
   </g>
 )
 const LAUNDRY = (
-  <g className="sway">
+  <g>
     <path d="M656 380Q676 392 704 382" stroke="#4d4152" strokeWidth="1.600" fill="none" />
     <path d="M664 384h15l2 30h-17z" fill="#d9c7a0" />
     <path d="M684 388h14l-1 24h-12z" fill="#6f7fae" />
@@ -159,13 +159,6 @@ const SHOP = (
       strokeWidth="1.500"
     />
     <path d="M236 540V760M426 540V760" stroke="#35202a" strokeWidth="5" />
-    <g transform="rotate(-2 331 520)">
-      <rect x="283" y="505" width="96" height="28" fill="#c3a06a" />
-      <path d="M291 505V497M371 505V497" stroke="#5c4631" strokeWidth="1.500" />
-      <text x="331" y="525" textAnchor="middle" className="hand" fontSize="19" fill="#3a2416">
-        tailor, open
-      </text>
-    </g>
   </g>
 )
 const SEWING = (
@@ -411,7 +404,7 @@ const STREET = (
 const WIRES = (
   <g stroke="#1a1730" strokeWidth="1.800" fill="none" opacity=".85">
     <path d="M214 176Q560 330 926 384M214 190Q640 262 1210 330M118 142Q-100 210 -300 210" />
-    <g className="crow" transform="translate(604 262)">
+    <g transform="translate(604 262)">
       <path d="M-12 -4C-8 -14 6 -16 10 -10L18 -9L11 -6C10 0 0 4 -6 1L-20 6Z" fill="#14121f" stroke="none" />
       <path d="M-2 1V6M3 1V6" strokeWidth="1.500" />
     </g>
@@ -419,7 +412,7 @@ const WIRES = (
 )
 
 /** Everything the light of the hour falls on, and then the dark on top of it. */
-export const Houses = memo(function Houses({ dark }: { dark: number }) {
+export const Houses = memo(function Houses({ dark, shop }: { dark: number; shop: boolean }) {
   return (
     <g>
       {NEIGHBOURS}
@@ -427,6 +420,13 @@ export const Houses = memo(function Houses({ dark }: { dark: number }) {
       {CHAMBERS}
       {RIGHT_HOUSE}
       {HOUSE}
+      <g transform="rotate(-2 331 520)">
+        <rect x="283" y="505" width="96" height="28" fill="#c3a06a" />
+        <path d="M291 505V497M371 505V497" stroke="#5c4631" strokeWidth="1.500" />
+        <text x="331" y="525" textAnchor="middle" className="hand" fontSize="19" fill="#3a2416">
+          {shop ? 'tailor, open' : 'tailor, closed'}
+        </text>
+      </g>
       {LAUNDRY}
       {STREET}
       <path d={OUTLINE} fill={NIGHT} opacity={dark} />
@@ -565,7 +565,7 @@ export const Front = memo(function Front({
 export const Glow = memo(function Glow({ open, lamps }: { open: boolean; lamps: number }) {
   if (!open) return null
   return (
-    <g className="glow" opacity={0.35 + lamps * 0.65} pointerEvents="none">
+    <g opacity={0.35 + lamps * 0.65} pointerEvents="none">
       <ellipse cx="600" cy="690" rx="330" ry="180" fill="url(#warm)" opacity=".5" />
       <ellipse cx="620" cy="800" rx="390" ry="60" fill="url(#warm)" opacity=".7" />
     </g>

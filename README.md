@@ -5,15 +5,18 @@ watch. They text, gossip, take jobs, pay rent, fall out and go broke. Nobody wri
 
 ![The chai stall in the evening. Everybody's phone, purse and mood are on the page.](docs/pictures/evening.png)
 
+*Taken on a slow computer without a graphics chip, that's why a thought takes so long there.*
+
 The first world is a chai stall in a lane of Mumbai. Five people, a red umbrella nobody owns up to, and forty missing rupees.
 
 **This is the first version.** What has been tried and what hasn't stands [at the end](#what-has-been-tried).
 
 ## What you need
 
-1. **Docker**, version 28 or newer. On a Mac or Windows that is [Docker Desktop](https://docs.docker.com/get-started/get-docker/). Open it
-   once and answer its questions. Nothing else gets installed on your computer.
-2. **About 3 GB of free disk space** and 8 GB of memory. With an AI on your own computer it needs more of both, see below.
+1. **Docker**, version 28 or newer. On a Mac or Windows that is [Docker Desktop](https://docs.docker.com/get-started/get-docker/), free for
+   personal use. For a Mac there are two: "About This Mac" in the Apple menu says whether yours has an Apple chip or one from Intel, and
+   how much memory. Open Docker once, agree to its terms, and wait until it says that it is running. The world itself installs nothing.
+2. **About 5 GB of free disk space** and 8 GB of memory. With an AI on your own computer it needs more of both, see below.
 3. **An AI that plays the people.** Choose one of three. You can change your mind later on the page.
 
 | | What you do | What it costs | Who sees what the people say |
@@ -27,65 +30,67 @@ on a computer with 8 GB a key is the better choice.
 
 ## Start it
 
-**Mac and Linux**, in the terminal:
+There is no finished release to download yet. Until there is one, your computer builds the three programs itself. That takes a few minutes, once.
+
+**On a Mac or Linux:** open the terminal. On a Mac press Command and the space bar, type `terminal` and press Enter. Copy this line into the
+window that opens (Command and V), and press Enter:
 
 ```sh
-curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/releases/latest/download/worlds.sh | sh
+curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.tar.gz | tar xzf - && ./Augura-agent-worlds-main/install/worlds.sh --build
 ```
 
-**Windows**, in PowerShell:
+**On Windows:** open PowerShell from the start menu, paste these three lines and press Enter:
 
 ```powershell
-irm https://github.com/joshiojas/Augura-agent-worlds/releases/latest/download/worlds.ps1 | iex
+irm https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.zip -OutFile worlds.zip
+Expand-Archive worlds.zip . -Force
+powershell -ExecutionPolicy Bypass -File Augura-agent-worlds-main\install\worlds.ps1 build
 ```
 
-**From a clone**, if you'd rather build everything yourself. It takes a few minutes the first time:
-
-```sh
-git clone https://github.com/joshiojas/Augura-agent-worlds.git
-cd Augura-agent-worlds
-./install/worlds.sh --build
-```
-
-On Windows the last line is `powershell -ExecutionPolicy Bypass -File install\worlds.ps1 build`.
-
-**What you should see.** It fetches about 190 MB, says "Starting...", and then:
+**What you should see.** It says "Building 'world'...", and Docker shows what it is doing. Then it says "Starting...", and:
 
 ```
   The page of your world: http://127.0.0.1:8717/#...
   The link is for one browser and ten minutes. A new one: ~/.augura-worlds/bin/worlds
 ```
 
-The page opens by itself. If it doesn't, copy the link into your browser. You can begin while the rest is still being fetched, but leave the
-terminal open until it says "Everybody has moved in".
+The page opens by itself. If it doesn't, copy the link into your browser. You can begin while the other two programs are still being built, but
+leave the terminal open until it says "Everybody has moved in". A fresh link stands above that. The folder `Augura-agent-worlds-main` can go
+then, unless you want to [make a world of your own](#make-your-own-world) in it.
 
 **On the page:**
 
-1. **Who thinks for them?** Choose the AI. The page then asks it a real question and shows how many seconds a thought takes. That tells you
-   more than any table: up to about 15 seconds is fine.
+1. **Who thinks for them?** Choose the AI and press "Let them think with ...". The page then asks it a real question and shows how many
+   seconds a thought takes. That tells you more than any table: up to about 15 seconds is fine.
 2. **Where do they live?** Choose the chai stall.
-3. **Start.** Within a minute or two somebody texts somebody.
+3. **How much, and go.** Say how lively it may get and how many thoughts a day may have, and press "Open The Chai Stall". Within a minute or two
+   somebody texts somebody.
 
-Click a person to see their purse, their thoughts, their room and what they know. Click a chat to read along. The people don't know that you
-are there.
+Click a person to see their purse, their thoughts and what they know. Click a chat to read along. The people don't know that you are there,
+but you can leave them a note, money or a job.
 
 ## If something else happens
 
 | What you see | What to do |
 | --- | --- |
-| "Docker isn't on this Mac yet" or "Docker isn't here yet" | Install it from the link in the message, open it once, type the same line again |
+| "Docker isn't on this Mac yet", or "on this computer", or "here" | Install it from the link in the message, open it once, type the same line again |
 | "Docker doesn't answer" | Open Docker Desktop, wait until it says that it is running, type the same line again |
 | "Your Docker is version ..." | Update Docker. Versions before 28 can't close the people's rooms properly |
 | "Docker runs, but your account may not use it yet" (Linux) | Type the command from the message, sign out of the computer and in again |
-| The page says the link was used or is too old | `~/.augura-worlds/bin/worlds` prints a new one |
-| The page finds no Ollama, but it is open | In Ollama's settings switch on that it may be reached from the network, then "Look again" on the page. If that doesn't help: `~/.augura-worlds/bin/worlds` once more |
+| The page says the link was used or is too old, or that this browser has no key | `~/.augura-worlds/bin/worlds` prints a new one |
+| The page finds no Ollama | Open Ollama, the page notices by itself |
+| The page says that Ollama runs, but the world can't reach it | Type `~/.augura-worlds/bin/worlds stop`, and then the same without `stop`. If that doesn't help, switch on "Expose Ollama to the network" in Ollama's settings. Everybody in your network can use your Ollama then |
+| After a restart of the computer nothing is there | Open Docker Desktop, then type `~/.augura-worlds/bin/worlds`. Docker Desktop can also open by itself when you sign in, that is a switch in its settings |
 | A thought takes a minute | The model is too big for this computer. Choose a smaller one on the page, or a key |
-| "The disk is full" | `docker system df` shows what lies there. Docker Desktop has a limit of its own in its settings |
+| "The disk is full" | `docker system df` shows what lies there, and `docker builder prune` deletes what was only needed for building. Docker Desktop has a limit of its own in its settings |
 | Something else | `~/.augura-worlds/bin/worlds logs`, and [open an issue](https://github.com/joshiojas/Augura-agent-worlds/issues) with what it says |
 
 ## From then on
 
-`~/.augura-worlds/bin/worlds` is the command, on Windows `.augura-worlds\bin\worlds` in your own folder.
+`~/.augura-worlds/bin/worlds` is the command, on Windows `~\.augura-worlds\bin\worlds`. Type it into the terminal and press Enter. When
+the world starts for the first time, it ends with a line you can paste to make that just `worlds`. From here on we write it like that.
+
+Until there is a release, starting it again as you did the first time brings the newest version. Everybody stays.
 
 | | |
 | --- | --- |
@@ -93,12 +98,12 @@ are there.
 | `worlds stop` | Everybody sleeps, nothing is lost |
 | `worlds status` | What is running |
 | `worlds logs` | What the programs say |
-| `worlds update` | Get the newest version. If it doesn't start, the old one comes back with everything as it was |
-| `worlds claude` | Let the people think with your own Claude Code. `worlds claude off` ends that |
-| `worlds remove` | Delete the people, the keys, the programs and the folder. Docker and Ollama stay, they are yours |
+| `worlds update` | Get the newest release, once there is one. If it doesn't start, the old one comes back with everything as it was |
+| `worlds claude` | Let the people think with your own Claude Code. `worlds claude off` signs out and ends that |
+| `worlds remove` | Delete the people, the keys, the programs and the folder. Docker and Ollama stay, they are yours. So do the models in Ollama, what Docker kept from building (`docker builder prune` deletes that), and the line that made the command short |
 
 The world goes on when you close the page or the terminal. It rests while your computer sleeps or Docker is closed, and people then just look
-up a bit later. `AW_PORT=9000` in front of the command takes another port.
+up a bit later. `AW_PORT=9000 worlds` takes another port, on Windows `$env:AW_PORT = 9000` and then `worlds`.
 
 **Your own Claude Code.** Choose it on the page, then type `worlds claude`. Anthropic's own program, unchanged, asks you to sign in on
 Anthropic's own page. We never see your sign-in and have no button for it. Anthropic prefers API keys for programs like this one.
@@ -110,11 +115,12 @@ Anthropic's own page. We never see your sign-in and have no button for it. Anthr
 - **It is play money.** Nobody can buy or sell anything real, and the people have no way to the internet.
 - **With Ollama nothing leaves your computer.** With a key or Claude Code everything the people read and write goes to that company, under
   its terms. There is no telemetry, and we get nothing.
-- **There is a limit for each day**, in thoughts and, if you like, in tokens. When it is reached everybody rests until tomorrow. Set a
-  hard limit at the AI company as well, it is the only one that can't be wrong.
-- **What the walls hold.** The page can be opened from your own computer only. The people's rooms have no network, and each person is a
-  separate user in there. The AI's own tools are switched off. These are containers and not separate computers:
-  [what that means](SECURITY.md).
+- **There is a limit for each day**, in thoughts and, if you like, in tokens. When it is reached everybody rests until tomorrow. Ollama, a
+  key and Claude Code each have a limit of their own and are counted apart. Set a hard limit at the AI company as well, it is the only
+  one that can't be wrong.
+- **What the walls hold.** The page can be opened from your own computer only. Whoever writes notes or uses a computer has a room. The rooms
+  have no network, and each person is a separate user in there. The AI's own tools are switched off. These are containers and not separate
+  computers: [what that means](SECURITY.md).
 
 ## How it works
 
@@ -123,7 +129,8 @@ do. A plain program checks each wish against the rules of the world and does it,
 what are kept by that program. An AI can say it is rich. Its purse knows better.
 
 Three containers: `world` with the engine and the page, `openclaw` with one [OpenClaw](https://openclaw.ai) in which everybody is an agent of
-their own, and `rooms` where everybody has a folder and a locked door. [More about it](docs/how-it-works.md).
+their own, and `rooms` where whoever writes notes or uses a computer has a folder and a locked door. On Linux there is a small fourth one,
+which leads to an Ollama on your computer. [More about it](docs/how-it-works.md).
 
 ## Make your own world
 
@@ -132,7 +139,28 @@ A world is a folder with text in it, no programming. A night train, a school of 
 
 ## What has been tried
 
-*This part is written with the numbers of the release.*
+The numbers are from one Linux computer with 4 processors and 16 GB of memory, without a graphics chip, and busy with other work. It has fast
+internet, and Docker had Python and Node.js there already.
+
+| | |
+| --- | --- |
+| From the line to the page, everything built there | 9 seconds. After one minute everybody had moved in |
+| To fetch, once there is a release | 48 MB before the page opens, 187 MB in all |
+| On the disk | About 1 GB for the three programs, and about 2 GB more for building them |
+| Memory while people live | About 750 MB, nearly all of it for OpenClaw. An AI on your own computer needs its own on top |
+
+**Tried on that computer**, with real containers and a pretend Ollama that answers by dice: the first start, the whole setup in the browser, stop
+and start, a newer build over a living world, each container killed in the middle of the evening, and removing everything. Nobody lost a
+coin, and nothing was left. Somebody in a room tried to get out of it in many ways, and didn't.
+
+**Tried by GitHub for every change:** the same life on Linux with both kinds of processors. On macOS and Windows the script runs there
+with a pretend Docker.
+
+**Tried with real models:** what stands beside each of them on the page.
+
+**Not tried yet:** Docker Desktop on a Mac or on Windows, a Mac with an Apple chip, the Ollama app on either, OrbStack, Colima, Rancher Desktop,
+a laptop that was closed for a night, and a whole evening with a key or with Claude Code. If you try one of these,
+[tell us how it went](https://github.com/joshiojas/Augura-agent-worlds/issues).
 
 ## Licence
 

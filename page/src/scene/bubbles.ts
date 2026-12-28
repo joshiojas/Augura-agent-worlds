@@ -1,7 +1,8 @@
 // The newest words as bubbles over the heads: which ones, how they break into lines, and where they don't cover each
 // other.
-import type { Event } from '../types.ts'
-import type { View } from './spots.ts'
+import type { Event, Person } from '../types.ts'
+import { short } from '../words.ts'
+import type { Spot, View } from './spots.ts'
 
 type Side = 'over' | 'under' | 'left' | 'right' // of the head
 
@@ -35,6 +36,13 @@ export function widthOf(text: string, size: number): number {
   return pen.measureText(text).width
 }
 
+/** How wide the name under somebody's feet is, with its frame. */
+export const labelWidth = (name: string): number => widthOf(short(name), 12.5) + 14
+
+const cutter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+/** What a reader takes for one sign, a family of four for instance, can be many letters to the computer. */
+const signsOf = (text: string): string[] => Array.from(cutter.segment(text), (one) => one.segment)
+
 export function breakLines(text: string, wide: number, most: number, measure: (text: string) => number): string[] {
   const lines: string[] = []
   let line = ''
@@ -52,18 +60,19 @@ export function breakLines(text: string, wide: number, most: number, measure: (t
         line = ''
         continue
       }
-      // One word wider than the bubble, a long link for instance: it's cut where it has to be.
-      let cut = Math.max(1, Math.floor((word.length * wide) / measure(word)))
-      while (cut > 1 && measure(word.slice(0, cut)) > wide) cut -= 1
-      lines.push(word.slice(0, cut))
-      word = word.slice(cut)
+      // One word wider than the bubble, a long link for instance: it's cut where it has to be, but never inside a sign.
+      const signs = signsOf(word)
+      let cut = Math.max(1, Math.floor((signs.length * wide) / measure(word)))
+      while (cut > 1 && measure(signs.slice(0, cut).join('')) > wide) cut -= 1
+      lines.push(signs.slice(0, cut).join(''))
+      word = signs.slice(cut).join('')
     }
     if (lines.length > most) break
   }
   if (line) lines.push(line)
   if (lines.length <= most) return lines
-  const last = lines[most - 1] as string
-  return [...lines.slice(0, most - 1), `${last.replace(/[\s.,;:!?]+$/, '').slice(0, Math.max(1, last.length - 2))}…`]
+  const last = signsOf((lines[most - 1] as string).replace(/[\s.,;:!?]+$/, ''))
+  return [...lines.slice(0, most - 1), `${last.slice(0, Math.max(1, last.length - 1)).join('')}…`]
 }
 
 const FRESH = 4 * 60_000
@@ -183,3 +192,17 @@ export function bubbles(
 }
 
 export const BUBBLE = { SIZE, LINE, PAD }
+
+/** Names in a crowd would lie on top of each other. Whoever comes first in the list keeps theirs. */
+export function namesApart(people: readonly Person[], spots: Record<string, Spot>, scale: number): Person[] {
+  const kept: { x: number; y: number; wide: number }[] = []
+  return people.filter((one) => {
+    const { x, y } = spots[one.id] as Spot
+    const wide = labelWidth(one.name)
+    const free = kept.every(
+      (other) => Math.abs(other.x - x) * scale > (other.wide + wide) / 2 - 6 || Math.abs(other.y - y) * scale > 15,
+    )
+    if (free) kept.push({ x, y, wide })
+    return free
+  })
+}

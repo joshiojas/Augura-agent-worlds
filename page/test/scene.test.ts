@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PEOPLE, picture } from '../src/sample.ts'
-import { breakLines, bubbles, type Heads } from '../src/scene/bubbles.ts'
+import { breakLines, bubbles, labelWidth, namesApart, type Heads } from '../src/scene/bubbles.ts'
 import { lightAt } from '../src/scene/light.ts'
 import { chaiSpots, houses, plainSpots, viewFor, windowOf } from '../src/scene/spots.ts'
 import type { Event, Person } from '../src/types.ts'
@@ -26,9 +26,6 @@ describe('where everybody stands', () => {
       expect(apart(Object.values(spots)), at).toBe(true)
     }
   })
-  it('leaves out who has left', () => {
-    expect(chaiSpots([{ ...(PEOPLE[1] as Person), state: 'gone' }], places)).toEqual({})
-  })
   it('builds a street for a world nobody drew', () => {
     const own = Array.from({ length: 12 }, (_, i) => ({ id: `place${i}`, name: `Place ${i}`, private: i === 11 }))
     const street = houses(own, 12)
@@ -37,6 +34,20 @@ describe('where everybody stands', () => {
     const spots = plainSpots(crowd(12, 'place3'), own, street)
     expect(Object.keys(spots)).toHaveLength(12)
     expect(new Set(crowd(12, 'x').map((_, i) => JSON.stringify(windowOf(street, i)))).size).toBe(12)
+  })
+  it('never writes the names of a crowd on top of each other', () => {
+    const open = [{ id: 'yard', name: 'the yard', private: false }]
+    const people = crowd(12, 'yard').map((one, i) => ({ ...one, name: i % 2 ? 'Jo' : 'Bartholomew-Alexander' }))
+    const spots = plainSpots(people, open, houses(open, 12))
+    const named = namesApart(people, spots, 1)
+    expect(named.length).toBeGreaterThan(2)
+    named.forEach((one, i) =>
+      named.slice(i + 1).forEach((other) => {
+        const [a, b] = [spots[one.id] as { x: number; y: number }, spots[other.id] as { x: number; y: number }]
+        const wide = (labelWidth(one.name) + labelWidth(other.name)) / 2
+        expect(Math.abs(a.x - b.x) > wide - 7 || Math.abs(a.y - b.y) > 14).toBe(true)
+      }),
+    )
   })
   it('survives a world without any open place', () => {
     const street = houses([], 0)
@@ -61,6 +72,8 @@ describe('what is seen', () => {
     }
     expect(viewFor(390, 281, 0).pans).toBe(true)
     expect(viewFor(965, 864, 98).pans).toBe(false)
+    expect(viewFor(644, 732, 98).pans).toBe(false)
+    expect(viewFor(965, 864, 98, 3000)).toMatchObject({ pans: true, wide: 3000 }) // a street of twelve houses
   })
   it('has light for every minute', () => {
     for (let minute = 0; minute <= 1440; minute++) {
@@ -83,10 +96,17 @@ describe('bubbles', () => {
     expect(breakLines('x'.repeat(1000), 80, 4, eight)).toHaveLength(4)
     expect(breakLines('', 80, 4, eight)).toEqual([])
   })
+  it('never cuts through a sign that is many letters', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}'
+    const lines = breakLines(family.repeat(40), 200, 3, eight)
+    expect(lines).toHaveLength(3)
+    for (const line of lines) expect(line.replaceAll(family, '').replace('…', '')).toBe('')
+  })
   const say = (id: number, who: string, said: string, at = NOW): Event => ({
     id,
     at,
     clock: '18:00',
+    day: 1,
     kind: 'say',
     who,
     words: `${who} spoke.`,

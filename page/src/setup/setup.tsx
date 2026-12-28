@@ -12,7 +12,7 @@ interface Kept extends Omit<Draft, 'key'> {
   step: number
   world: string
   clock: Clock
-  limits: Limits | null
+  limits: (Limits & { for: string }) | null // what is right for an AI at home would be a bill with a key
 }
 
 const PLACE = 'setup'
@@ -114,7 +114,8 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
 
   const good = setup.worlds.filter((one) => !one.problems.length)
   const world = good.find((one) => one.id === kept.world) ?? good[0]
-  const limits = kept.limits ?? setup.limits
+  const own = kept.limits?.for === setup.ai?.kind ? kept.limits : null
+  const { for: _, ...limits } = { for: '', ...setup.limits, ...own }
   const ready = Boolean(setup.ai && setup.trial && (setup.trial.state === 'good' || setup.trial.state === 'slow'))
   const step = again ? 1 : Math.min(kept.step, ready ? 3 : kept.step === 3 ? 1 : kept.step)
   const { busy, answer, run } = useAct()
@@ -133,7 +134,7 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
 
   const start = async () => {
     if (!world) return
-    if (kept.limits && !(await run({ do: 'limits', limits: kept.limits })).ok) return
+    if (own && !(await run({ do: 'limits', limits })).ok) return
     if ((await run({ do: 'start', world: world.id, clock: kept.clock, zone: zoneHere() })).ok)
       sessionStorage.removeItem(PLACE)
   }
@@ -200,12 +201,6 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
           )}
           {step === 3 && (
             <>
-              <LimitFields
-                limits={limits}
-                people={world?.people.length ?? 5}
-                paid={setup.ai?.kind !== 'ollama'}
-                onChange={(next) => change({ limits: next })}
-              />
               <div className="fair">
                 <p>
                   <b>Everybody in here is made up and played by an AI.</b> They can be wrong, rude or odd. The money is
@@ -219,6 +214,12 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
                   You can pause or end everything at any time.
                 </p>
               </div>
+              <LimitFields
+                limits={limits}
+                people={world?.people.length ?? 5}
+                paid={setup.ai?.kind !== 'ollama'}
+                onChange={(next) => change({ limits: { ...next, for: setup.ai?.kind ?? '' } })}
+              />
             </>
           )}
         </div>

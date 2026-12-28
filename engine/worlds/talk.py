@@ -18,6 +18,7 @@ GROUP_TURNS = 8
 SILENCE = 2 * MINUTE  # so long nobody has said a word, then whoever looks up begins
 UNANSWERED = 2  # texts or sentences in a row, then it's the others' turn
 GROUPS_EACH = 3
+CHATS_SHOWN = 3  # with something new in them, at one look
 KEPT = 3  # things somebody keeps in mind about one person
 AGAIN = 24 * 60 * MINUTE  # how long a sentence isn't said again
 NODS = (
@@ -122,9 +123,9 @@ def outside(m):
 def newest(m):
     """The last line somebody said or texted to them that they haven't seen yet, as {who, t, said, chat}, or None. For
     a small AI, which answers one after the other, it's the one whose turn it is."""
-    texted = m.db.execute(
-        "SELECT max(x.id),x.t,x.who,x.say AS said,x.chat FROM message x JOIN member b ON b.chat=x.chat WHERE b.who=?"
-        " AND b.gone IS NULL AND x.id>b.read_message AND x.who<>b.who GROUP BY x.chat",
+    texted = m.db.execute(  # CROSS JOIN: begin with their few chats, and not with every text there ever was
+        "SELECT max(x.id),x.t,x.who,x.say AS said,x.chat FROM member b CROSS JOIN message x ON b.chat=x.chat WHERE"
+        " b.who=? AND b.gone IS NULL AND x.id>b.read_message AND x.who<>b.who GROUP BY x.chat",
         (m.who,),
     ).fetchall()
     spoken = m.db.execute(
@@ -153,12 +154,12 @@ def _waiting(m):
 
 
 def later(m):
-    """The chats a small AI looks at next time, because it's somebody else's turn now. It gets one thing at a time, and
-    nobody's question is lost."""
-    if not m.narrow:
-        return []
-    new, last = unread(m), newest(m)
-    return [chat for chat in _waiting(m) if chat in new and not (last and chat == last["chat"])]
+    """The chats they look at next time, so that nobody's question is lost: there is room for the three newest. A small
+    AI gets one thing at a time, so for it that's also every chat whose turn it isn't now."""
+    new, last, wait = unread(m), newest(m), []
+    if m.narrow:
+        wait = [chat for chat in _waiting(m) if chat in new and not (last and chat == last["chat"])]
+    return wait + [chat for chat in new if chat not in wait][:-CHATS_SHOWN]
 
 
 def _in_a_row(m, times):
@@ -476,8 +477,8 @@ def _memory(m):
     around = set(here(m)) | {
         row[0]
         for row in m.db.execute(
-            "SELECT DISTINCT b.who FROM member a JOIN member b ON b.chat=a.chat JOIN message x ON x.chat=a.chat WHERE"
-            " a.who=? AND x.t>?",
+            "SELECT b.who FROM member a JOIN member b ON b.chat=a.chat WHERE a.who=? AND (SELECT t FROM message WHERE"
+            " chat=a.chat ORDER BY id DESC LIMIT 1)>?",
             (m.who, m.now.t - 60 * MINUTE),
         )
     }
@@ -491,8 +492,8 @@ def unread(m):
     return {
         row[0]: row[1]
         for row in m.db.execute(
-            "SELECT x.chat,count(*),max(x.id) AS newest FROM message x JOIN member b ON b.chat=x.chat WHERE b.who=? AND"
-            " b.gone IS NULL AND x.id>b.read_message AND x.who<>b.who GROUP BY x.chat ORDER BY newest",
+            "SELECT x.chat,count(*),max(x.id) AS newest FROM member b CROSS JOIN message x ON b.chat=x.chat WHERE"
+            " b.who=? AND b.gone IS NULL AND x.id>b.read_message AND x.who<>b.who GROUP BY x.chat ORDER BY newest",
             (m.who,),
         )
     }
@@ -538,8 +539,8 @@ def _old_chats(m):
     if m.narrow and newest(m):
         return
     rows = m.db.execute(
-        "SELECT x.chat,max(x.id) AS newest,max(x.t) AS t FROM message x JOIN member b ON b.chat=x.chat WHERE b.who=? "
-        "AND b.gone IS NULL GROUP BY x.chat ORDER BY newest DESC LIMIT 5",
+        "SELECT x.chat,x.id AS newest,x.t FROM member b CROSS JOIN message x ON x.id=(SELECT max(id) FROM message WHERE"
+        " chat=b.chat) WHERE b.who=? AND b.gone IS NULL ORDER BY newest DESC LIMIT 5",
         (m.who,),
     ).fetchall()
     old = [row for row in rows if row["chat"] not in new and row["t"] > m.now.t - 12 * 60 * MINUTE]
@@ -567,7 +568,7 @@ def _new_chats(m):
     new, wait = unread(m), later(m)
     if m.narrow and outside(m):
         return
-    for chat in [chat for chat in new if chat not in wait][-3:]:
+    for chat in [chat for chat in new if chat not in wait]:
         yield from _thread(m, chat, min(6, new[chat] + 3), 84)
 
 

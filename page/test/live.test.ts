@@ -79,6 +79,21 @@ it('enters with the key first and then listens', async () => {
   expect(FakeStream.all).toHaveLength(1)
 })
 
+it('enters with a link that is pasted into the page while it is open', async () => {
+  window.history.replaceState(null, '', '/#old')
+  reply = () => ({ status: 401, body: { ok: false, words: 'This link is used up.' } })
+  const { source } = watch()
+  await pass(10)
+  expect(source.now().line).toBe('locked')
+  reply = () => ({ status: 200, body: state })
+  window.history.replaceState(null, '', '/#new')
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  await pass(10)
+  expect(calls.filter((one) => one.path === '/api/enter').at(-1)?.body).toEqual({ key: 'new' })
+  expect(source.now().line).toBe('live')
+  expect(window.location.href).not.toContain('new')
+})
+
 it('shows why the door is locked, and does not knock for ever', async () => {
   window.history.replaceState(null, '', '/#old')
   reply = (path) => ({
@@ -156,7 +171,9 @@ it('answers in words, whatever goes wrong with a wish', async () => {
   reply = () => ({ status: 409, body: { ok: false, words: 'Raju has moved out.' } })
   expect(await source.act({ do: 'pause' })).toEqual({ ok: false, words: 'Raju has moved out.' })
   reply = () => 'dead'
-  expect((await source.act({ do: 'pause' })).words).toMatch(/Docker/)
+  const gone = (await source.act({ do: 'pause' })).words
+  expect(gone).toMatch(/Docker/)
+  expect(gone).not.toMatch(/by itself/) // the page comes back by itself, a note that wasn't sent doesn't
   reply = () => ({ status: 502, body: null })
   const strange = await source.act({ do: 'pause' })
   expect(strange.ok).toBe(false)

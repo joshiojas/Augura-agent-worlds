@@ -437,6 +437,7 @@ export function picture(now: number, minute = 18 * 60 + 42): Picture {
       id: i + 1,
       at,
       clock: clockAt(at, clock_ahead),
+      day: 1,
       kind,
       who,
       words,
@@ -447,7 +448,7 @@ export function picture(now: number, minute = 18 * 60 + 42): Picture {
   const chats: Chat[] = CHATS.map(([id, name, who]) => {
     const messages = feed
       .filter((one) => one.kind === 'text' && one.to === id)
-      .map((one) => ({ id: one.id, at: one.at, clock: one.clock, who: one.who ?? '', say: one.said ?? '' }))
+      .map((one) => ({ id: one.id, at: one.at, clock: one.clock, day: one.day, who: one.who ?? '', say: one.said ?? '' }))
     return { id, name, who, last_at: messages.at(-1)?.at ?? 0, messages }
   })
   return {

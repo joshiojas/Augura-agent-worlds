@@ -11,8 +11,6 @@ function what(one: Person, place: { name: string; private: boolean } | undefined
       return 'looks up...'
     case 'asleep':
       return 'asleep'
-    case 'gone':
-      return 'left the place'
     case 'busy':
       return one.doing || 'busy'
     default:

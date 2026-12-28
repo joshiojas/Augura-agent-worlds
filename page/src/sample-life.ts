@@ -92,9 +92,10 @@ function begin(kind: string): State {
                 ...one,
                 purse: 0,
                 energy: 6,
-                state: 'gone',
-                doing: 'left the lane',
-                rent: { each_day: 60, unpaid_nights: 2 },
+                state: 'asleep',
+                doing: 'asleep',
+                at: 'stall',
+                rent: { each_day: 60, unpaid_nights: 2, room: false },
               }
             : one,
         ),
@@ -188,12 +189,12 @@ export function sample(kind: string): Source {
     set((state) => ({ ...state, setup: { ...state.setup, ...change } }))
   const world = (change: (seen: Picture) => Picture) =>
     set((state) => (state.picture ? { ...state, picture: change(state.picture) } : state))
-  const happen = (event: Omit<Event, 'id' | 'at' | 'clock'>) =>
+  const happen = (event: Omit<Event, 'id' | 'at' | 'clock' | 'day'>) =>
     world((seen) => {
       const at = Date.now()
       const id = (seen.feed.at(-1)?.id ?? 0) + 1
       const clock = clockAt(at, seen.clock_ahead)
-      const whole = { ...event, id, at, clock }
+      const whole = { ...event, id, at, clock, day: 1 }
       const chats =
         event.kind !== 'text'
           ? seen.chats
@@ -202,7 +203,7 @@ export function sample(kind: string): Source {
                 ? {
                     ...chat,
                     last_at: at,
-                    messages: [...chat.messages, { id, at, clock, who: event.who ?? '', say: event.said ?? '' }],
+                    messages: [...chat.messages, { id, at, clock, day: 1, who: event.who ?? '', say: event.said ?? '' }],
                   }
                 : chat,
             )

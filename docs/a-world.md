@@ -1,7 +1,21 @@
 # How to write a world
 
-A world is a folder. No programming, only text: YAML for facts, Markdown for people. Copy `worlds/chai-stall`, change it, and press
-"Check" in the page. It tells you in plain words what doesn't fit.
+A world is a folder. No programming, only text: YAML for facts, Markdown for people.
+
+1. Get the files of this project in the terminal. They come in a folder called `Augura-agent-worlds-main`.
+   - Mac and Linux: `curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.tar.gz | tar xzf -`
+   - Windows: `irm https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.zip -OutFile worlds.zip`, then
+     `Expand-Archive worlds.zip . -Force`
+2. In it, copy the folder `worlds/chai-stall`, give it a new name in small letters like `night-train`, and change what is in it.
+3. In the folder of the project (`cd Augura-agent-worlds-main`) type `./install/worlds.sh --build`, on Windows `powershell -ExecutionPolicy Bypass -File install\worlds.ps1 build`.
+   Your world is on the page then, next to the others. If something in it doesn't fit, the page says in plain words what.
+
+Do the third step again after every change. A world that is running keeps the people it began with. To meet the changed ones, press the
+button with the lamp and "... thoughts today" on the page, and in there "Start over, or choose another world". The setup then begins with
+its first page, "Who thinks for them?".
+
+Keep the folder of the project. Your world is only in the programs you build from it, so also build from there when you want
+a newer version: put your world into the new files first.
 
 ```
 worlds/chai-stall/
@@ -47,12 +61,18 @@ opening:                            # what has just happened. Only the people na
   - { text: { from: sharda, to: raju, say: "raju. 40 rupees. since tuesday." } }
 ```
 
+This is shortened, and so is the person below. The whole files are in `worlds/chai-stall`. Only spaces can stand at the beginning of a
+line, no tabs.
+
 Some things that help a world to go on:
 
 - A job with `again: 3` comes back on the board three days after it was done. Without such jobs the board is empty after a week.
+- A job with `answer: Meera` is only paid when that word is in the work, and nobody gets to see the word. A list of words means all of
+  them.
 - In `opening` you can write `{day-2}` or `{day+3}`. It becomes the name of that weekday, counted from the day on which somebody starts the world.
 - A text in `opening` can also go to a chat: `to: The Lane`.
 - People stand on the page in the order in which the chats name them.
+- Nobody draws a face for your people. The page makes one from the name of their folder, their age, their work and their color.
 
 ## person.yaml
 
@@ -111,9 +131,11 @@ A small AI keeps only so much in mind. `world.md` may have 900 letters, `soul.md
 12 places, 20 things in the shop, 30 jobs, 10 chats and 40 lines of `opening`. If something doesn't fit you get a sentence that names the file and
 the line in it.
 
-Then play it before you let anybody in. This takes a minute and shows money, energy and rent day by day:
+Then play it before you let anybody in. The first line only says whether something is wrong. The second one shows money, energy and rent day
+by day in less than a minute. Both want Python ([how to get it ready](../CONTRIBUTING.md#the-code)):
 
 ```sh
+PYTHONPATH=engine python3 -m worlds check worlds/my-world
 PYTHONPATH=engine python3 -m worlds.rehearse worlds/my-world --days 7
 ```
 

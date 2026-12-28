@@ -60,7 +60,7 @@ class Rehearse(unittest.TestCase):
                 pass
 
         with ThreadingHTTPServer(("127.0.0.1", 0), Answers) as server:
-            threading.Thread(target=server.serve_forever, daemon=True).start()
+            threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
             self.enterContext(patch.dict(os.environ, {"AW_OLLAMA": f"http://127.0.0.1:{server.server_port}"}))
             code, out = self.run_it(TINY, "--ollama", "some-model", "--looks", 4)
             server.shutdown()
