@@ -253,13 +253,13 @@ class Gone(Thinking):
         time.sleep(0.2)
         self.assertEqual(last()[0], "/api/chat")
 
-    def test_an_ollama_doesnt_pile_up_old_questions(self):
-        """It keeps each of them in the memory until the model goes, and by itself it never stops before 8 GB."""
+    def test_an_ollama_doesnt_pile_up_old_pages(self):
+        """It keeps everybody's last one in the memory until the model goes."""
         loaded, story = [], []
 
         def answer(path, body, headers, send):
             if path == "/api/tags":
-                send(200, {"models": [{"name": "m-1", "size": 5e9}]})  # 0.75 GB for each old question
+                send(200, {"models": [{"name": "m-1", "size": 5e9}]})  # 0.75 GB for each old page
             elif path == "/api/ps":
                 send(200, {"models": [{"name": name} for name in loaded]})
             elif path == "/api/generate":
@@ -305,9 +305,15 @@ class Gone(Thinking):
         ai = speak.Ollama(self.ai.address, {"m-1": 0.24})
         ai.sizes["m-1"], ai.sizes["m-2"] = 8.0, 8.0
         ai.asked = {"m-1": 8, "m-2": 1}
-        self.assertEqual((ai.is_full("m-1"), ai.is_full("m-2")), (False, False))
+        self.assertEqual((ai.is_full("m-1", 9), ai.is_full("m-2", 9)), (False, False))
         ai.asked = {"m-1": 9, "m-2": 2}
-        self.assertEqual((ai.is_full("m-1"), ai.is_full("m-2")), (True, True))
+        self.assertEqual((ai.is_full("m-1", 9), ai.is_full("m-2", 9)), (True, True))
+
+    def test_a_small_model_never_has_to_go(self):
+        """The next page of somebody takes the place of their last one, so it can't be more pages than people."""
+        ai = speak.Ollama(self.ai.address, {"m-1": 0.24, "m-2": 1.2})
+        ai.asked = {"m-1": 500, "m-2": 500}
+        self.assertEqual((ai.is_full("m-1", 6), ai.is_full("m-2", 6)), (False, True))
 
     def test_the_model_from_before_makes_room_for_the_next(self):
         self.think()

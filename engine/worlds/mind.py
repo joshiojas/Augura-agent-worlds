@@ -239,8 +239,11 @@ class Mind:
         return thought
 
     def _make_room(self, ai: dict) -> None:
-        """An Ollama piles up old questions until its model goes. So now and then it goes, while nobody else thinks."""
-        if ai["kind"] == "ollama" and not self.over.is_set() and (voice := self._voice(ai)).is_full(ai["model"]):
+        """An Ollama piles up old pages until its model goes. So now and then it goes, while nobody else thinks."""
+        if ai["kind"] != "ollama" or self.over.is_set():
+            return
+        voice, people = self._voice(ai), len(self.names) + 1  # and whoever tries it out in the setup
+        if voice.is_full(ai["model"], people):
             voice.let_go(ai["model"], wait=GOING)
 
     def _may(self, scout: bool, anyway: bool) -> tuple[dict, bool]:

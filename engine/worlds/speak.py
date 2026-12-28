@@ -27,7 +27,7 @@ QUIET_SECONDS = 100  # so long a company may say nothing. While it reads a new s
 KEEP = "30m"  # an Ollama keeps the model in memory so long after the last question
 NARROW = 5  # gigabytes. A local model up to this size chooses badly among many things to do
 SMALL, LARGE, LARGEST = 8192, 16384, 32768  # how much an Ollama model has before its eyes, in tokens
-SPARE = 2  # gigabytes of old questions an Ollama may keep. By itself it goes up to 8, on top of the model
+SPARE = 2  # gigabytes of old pages an Ollama may keep. By itself it goes up to 8, on top of the model
 OLD = 0.15  # what one of them takes for each gigabyte of the model, when nobody has measured it. Rather too much
 
 
@@ -92,8 +92,9 @@ def breaker(line: socket.socket) -> Callable[[], None]:
 class Ollama:
     """Its own way of asking and not OpenAI's, because only that one takes the size of the page and `keep_alive`.
 
-    An Ollama keeps every question it was asked in the memory, in case it comes again. Ours never do, and nothing in a
-    question switches that off. Only when the model goes, they go too. old: model -> gigabytes one of them takes."""
+    An Ollama keeps the last page of everybody who asked in the memory, on top of the model. With a large model that is
+    more than the computer has, and nothing in a question switches it off. Only when the model goes, they go too.
+    old: model -> gigabytes one of them takes."""
 
     def __init__(self, address: str, old: dict[str, float] | None = None):
         self.client, self.old = ollama.Ollama(address), old or {}
@@ -146,18 +147,18 @@ class Ollama:
         size = self.size(model)
         return size is None or size <= NARROW
 
-    def is_full(self, model: str) -> bool:
-        """Would the next question make the pile of old ones too large? One is always kept: a very large model would
+    def is_full(self, model: str, people: int) -> bool:
+        """Would the next question make the pile of old pages too large? One is always kept: a very large model would
         have to come back for every single question."""
-        asked = self.asked.get(model, 0)
-        if asked < 2:
+        pages = min(self.asked.get(model, 0), people)
+        if pages < 2:
             return False
         each = next((gb for name, gb in self.old.items() if ollama.same(name, model)), None)
-        return asked * (each or (self.size(model) or NARROW) * OLD) > SPARE
+        return pages * (each or (self.size(model) or NARROW) * OLD) > SPARE
 
     def let_go(self, model: str, wait: float = 0) -> None:
         """Gives the memory back at once. With wait it comes back when the model is really gone, or after so many
-        seconds: a question that comes earlier would keep it, and all the old ones with it."""
+        seconds: a question that comes earlier would keep it, and all the old pages with it."""
         self.asked.pop(model, None)
         try:
             self.client.ask("POST", "/api/generate", {"model": model, "keep_alive": 0}, seconds=3)

@@ -20,6 +20,7 @@ WAIT_FOR_OPENCLAW = 15 * 60     # seconds a trial waits for it. At the very firs
 LONG = 15                       # seconds of a thought from which on the next smaller model is named
 STILL = 25                      # seconds until the page says that it is slow, and what would be quicker
 ASKING = "Asking somebody how they are. The first thought takes the longest."
+SURE = 5  # GB. What we suggest needs no more than this when nobody can say how large the computer is
 SMALL = "Very small. In our tries people with such a model were quick and funny, and often mixed things up."
 WAIT_FOR_AI = 45                # and for an AI that is busy or can't be reached
 DAY_SECONDS, TOKENS_A_THOUGHT = 16.5 * 3600, 2500  # a day as people are awake, and an ordinary question with its answer
@@ -193,7 +194,8 @@ class Setup:
         here = [model["name"] for model in self.found["models"]]
         rows = [row for row in self.local if self.room is None or row["needs"] <= self.room]
         extra = ""
-        best = next((row["name"] for row in rows if row.get("tried")), rows[0]["name"] if rows else None)
+        good = [row["name"] for row in rows if row.get("tried") and (self.room is not None or row["needs"] <= SURE)]
+        best = next(iter(good or [row["name"] for row in rows]), None)
         if not rows:
             rows, extra = (
                 self.local[-1:],
@@ -500,9 +502,11 @@ class Setup:
 
     def _worth_waiting(self, ai: dict, trouble: Trouble) -> float:
         """How many seconds. An Ollama that is closed or a key that is refused won't get better by waiting."""
-        if ai["kind"] == "ollama" and self.look()["state"] != "found" or trouble.kind not in ("gone", "busy"):
+        if trouble.kind not in ("gone", "busy"):
             return 0
-        return WAIT_FOR_OPENCLAW if "OpenClaw" in trouble.words else WAIT_FOR_AI
+        if "OpenClaw" in trouble.words:  # it keeps a slow computer so busy that an Ollama may not answer meanwhile
+            return WAIT_FOR_OPENCLAW
+        return WAIT_FOR_AI if ai["kind"] != "ollama" or self.look()["state"] == "found" else 0
 
     def _people(self) -> int:
         """How many share the AI: those who live here, or those of the first world on the list."""

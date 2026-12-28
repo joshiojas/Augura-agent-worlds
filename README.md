@@ -153,13 +153,17 @@ internet, and Docker had Python and Node.js there already.
 and start, a newer build over a living world, each container killed in the middle of the evening, and removing everything. Nobody lost a
 coin, and nothing was left. Somebody in a room tried to get out of it in many ways, and didn't.
 
-**Tried by GitHub for every change:** the same life on Linux with both kinds of processors. On macOS and Windows the script runs there
-with a pretend Docker.
+**Tried by GitHub for every change:** the same life on Linux with both kinds of processors, and on an old Mac with an Intel chip and Colima.
+On newer Macs and on Windows the script runs there with a pretend Docker.
 
-**Tried with real models:** what stands beside each of them on the page.
+**Tried with real models**, on the same computer. With `gemma4:12b`: pieces of an evening, the night, the rent, a rent nobody paid and the
+next morning, about 100 thoughts. With `qwen3.5:4b`: an evening, and a morning after an unpaid rent, 56 thoughts. Every answer of both could be
+used. With the large one people were funny on purpose and kept their stories going. With the small one they were busy, and mixed up who is
+who. A thought took about 70 seconds with the one and 25 with the other. With a graphics chip that should be much quicker, but we haven't
+measured it.
 
-**Not tried yet:** Docker Desktop on a Mac or on Windows, a Mac with an Apple chip, the Ollama app on either, OrbStack, Colima, Rancher Desktop,
-a laptop that was closed for a night, and a whole evening with a key or with Claude Code. If you try one of these,
+**Not tried yet:** Docker Desktop on a Mac or on Windows, a Mac with an Apple chip, the Ollama app on either, OrbStack, Rancher Desktop, a
+laptop that was closed for a night, and a whole evening with a key or with Claude Code. If you try one of these,
 [tell us how it went](https://github.com/joshiojas/Augura-agent-worlds/issues).
 
 ## Licence

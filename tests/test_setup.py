@@ -213,7 +213,8 @@ class Advice(Case):
 
     def test_for_this_computer(self):
         fits, best = self.names(AW_MEMORY_GB="24")
-        self.assertEqual(best, ["qwen3.5:4b"])                  # we know this one, and it's quickly there
+        self.assertEqual(best, ["gemma4:12b"])                  # the largest one we have lived with
+        self.assertEqual(self.names(AW_MEMORY_GB="16")[1], ["qwen3.5:4b"])
         self.assertEqual(self.names(AW_MEMORY_GB="64")[1], best)
         self.assertEqual(self.names(AW_MEMORY_GB="14")[1], ["qwen3.5:2b-q4_K_M"])
         self.assertTrue(all(row["needs_gb"] <= 14 for row in self.setup.advice()))
@@ -277,6 +278,15 @@ class Trying(Case):
         self.setup.try_ai()
         self.tried()
         self.assertIn("OpenClaw is still on its way.", seen)
+
+    def test_openclaw_starts_so_slowly_that_ollama_misses_a_question(self):
+        """It takes every processor meanwhile. That happened on a very slow Mac, and the trial gave up on both."""
+        self.mind.plan = [Trouble("gone", "OpenClaw is still on its way."), 6]
+        self.setup.settings.put(ai={"kind": "ollama", "provider": None, "model": "gemma4:12b"})
+        self.setup.ollama.address = "http://127.0.0.1:9"
+        self.assertEqual(self.setup.look()["state"], "missing")
+        self.setup.try_ai()
+        self.assertEqual(self.tried()["state"], "good")
 
     def test_the_words_change_when_a_thought_takes_long(self):
         answer, real = threading.Event(), self.mind.try_out
