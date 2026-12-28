@@ -1,0 +1,77 @@
+#!/bin/sh
+# For people who want their world to think with their own Claude Code.
+#
+#   claude-sign-in            gets Anthropic's own program if it isn't here yet, and starts its own sign-in
+#   claude-sign-in --status   prints signed_in, signed_out or missing
+#   claude-sign-in --out      signs out again, and deletes the sign-in and the program
+#
+# The program is Anthropic's, unchanged, and so is the sign-in: it happens between you and them. Nothing in here sees,
+# asks for or copies a password or a token. All the page gets to know is the one word that --status prints.
+set -eu
+umask 077
+home=/claw/claude
+program=$home/program
+state=/claw/claude.json
+ask=/claw/claude.ask
+
+status() {
+  if ! command -v claude >/dev/null; then echo missing
+  elif timeout 30 claude auth status >/dev/null 2>&1; then echo signed_in
+  else echo signed_out; fi
+}
+
+tell() {
+  echo "{\"state\": \"$1\"}" >"$state.new" && mv "$state.new" "$state"
+}
+
+get() {
+  if [ -z "${HTTPS_PROXY:-}" ] && ! getent hosts registry.npmjs.org >/dev/null; then
+    echo "OpenClaw can't reach the internet, so it can't get Claude Code. Is this computer online?"
+    exit 1
+  fi
+  echo "Getting Claude Code $CLAUDE_CODE from Anthropic. It has about 250 MB."
+  rm -rf "$program.new" && mkdir -p "$program.new"
+  if npm install --prefix "$program.new" --cache "$home/cache" --no-audit --no-fund --no-update-notifier \
+    --no-progress --loglevel=error "@anthropic-ai/claude-code@$CLAUDE_CODE"; then
+    rm -rf "$program" "$home/cache" && mv "$program.new" "$program"
+  else
+    echo "That didn't work. Try it once more in a minute."
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  "")
+    case "$(claude --version 2>/dev/null || true)" in "$CLAUDE_CODE "*) ;; *) get ;; esac
+    echo
+    echo "Now Claude Code asks you to sign in with Anthropic."
+    echo "Open the address it shows, and come back here with the code."
+    echo
+    claude auth login || true
+    now=$(status)
+    tell "$now"
+    echo
+    [ "$now" = signed_in ] || { echo "That didn't work out. Run this again whenever you like."; exit 1; }
+    echo "Signed in. Go back to the page, it has noticed already."
+    ;;
+  --status) status ;;
+  --out)
+    # Anthropic hears of it if there is a way to them. What lies here is deleted either way.
+    if command -v claude >/dev/null; then timeout 30 claude auth logout >/dev/null 2>&1 || true; fi
+    rm -rf "$home"
+    tell missing
+    ;;
+  --watch)
+    # The world asks by leaving a file, because it can't look into this container.
+    touch "$ask"
+    while sleep 2; do
+      [ -e "$ask" ] || continue
+      rm -f "$ask"
+      tell "$(status)"
+    done
+    ;;
+  *)
+    sed -n '2,6s/^# \{0,1\}//p' "$0"
+    exit 2
+    ;;
+esac

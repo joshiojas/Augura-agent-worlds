@@ -1,0 +1,120 @@
+title: The Chai Stall
+line: Five people, one stall, a red umbrella nobody owns up to, and everybody knows everybody's business.
+# Small AIs write poor Hindi and don't stop once they have begun. With a large AI you can write here:
+# English, and now and then a Hindi word slips out, like arre, yaar or beta.
+language: plain English only, short, the way people text
+scene: chai-stall
+hours: { morning: "06:30", night: "23:00" }
+begins: "17:45"
+
+money: { sign: "₹", one: rupee, many: rupees }
+rent: { each_day: 60, at: "06:00", nights_unpaid: 2 }
+energy: { look: 0.5, awake_hour: 3, asleep_hour: 14 }
+
+places:
+  stall: { name: the chai stall, line: "One stove, two benches, a green stool. The whole lane passes by." }
+  tailor: { name: "Meera's shop", line: "One sewing machine, a rail full of blouses, the door always open." }
+  chambers: { name: Sunrise Chambers, line: "Three floors of offices. The lift is broken." }
+  home: { name: their own room, private: true }
+
+shop:
+  chai: { name: a chai, price: 10, energy: 8, at: stall, paid_to: sharda }
+  vada_pav: { name: a vada pav, price: 20, energy: 18, at: stall, paid_to: sharda }
+
+jobs:                               # `again`: it comes back so many days after it was paid
+  - what: Find out who left the red umbrella at the stall. Hand in the name, and how you know it
+    pay: 50
+    answer: Meera                   # only paid when this word is in the work. Nobody gets to see it
+  - { what: "Write a new price board for the stall, four short and funny lines", pay: 45, again: 6 }
+  - { what: "The paan seller has his birthday tomorrow. Write four rhyming lines he can hang up", pay: 40 }
+  - what: >-
+      Pension office, form 12. For people declared dead by mistake: hand in your name and three reasons why you are
+      alive
+    pay: 90
+  - { what: "Write a polite notice for the broken lift that makes people laugh on the stairs", pay: 40, again: 4 }
+  - { what: "Write the news of the lane in three lines, as if it was read out on the radio", pay: 30, again: 2 }
+  - what: Sunrise Chambers takes 37 chai a day at 10 rupees, on 26 days. Work out the bill for the month
+    pay: 45
+    answer: "9620"
+    again: 5
+  - { what: "Give the cat on the stall's roof a name, and say in two lines why this one", pay: 25 }
+  - { what: "Write a sign for the shop on the corner: closed for a wedding, open again soon", pay: 30, again: 3 }
+
+chats:
+  - { name: The Lane, who: [sharda, raju, meera, iqbal, tanvi] }
+  - { name: Without Sharda, who: [raju, meera, iqbal, tanvi] }
+
+# Who knows what is the whole story. Every thread lies in pieces with two or three people, so it only comes out when
+# they talk. {day-2} and {day+3} become the names of weekdays, counted from the day on which the world begins.
+opening:
+  # The red umbrella
+  - knows: [sharda]
+    what: At four you came back from your nap, and a red umbrella stood at your left bench. Nobody says whose it is.
+  - knows: [meera]
+    what: >-
+      The red umbrella is yours. A man who sells sewing machines was to know you by it. You met him on Sharda's
+      bench at three and forgot it there. If you say so, the whole lane hears of your savings.
+  - knows: [tanvi]
+    what: >-
+      At three, from your window, you saw Meera on Sharda's bench. She had a red umbrella, on a dry day, and shook
+      hands with a man with a brown bag.
+  - { knows: [raju], what: "At three a man with a brown bag asked you where the tailor is. He gave you a toffee." }
+
+  # The forty rupees
+  - knows: [sharda]
+    what: On {day-2} you gave Raju 40 rupees for milk. No milk, no money. He says he lost it, and his ears went red.
+  - knows: [raju]
+    what: >-
+      On {day-2} you lent Iqbal 40 rupees for the bus and promised to tell nobody. It was Sharda's milk money. She
+      thinks you lost it.
+  - knows: [iqbal]
+    what: >-
+      On {day-2} Raju lent you 40 rupees for the bus and promised to tell nobody. Whose money it was, he did not
+      say.
+
+  # The letter
+  - knows: [iqbal]
+    what: >-
+      The pension office has written that you are dead. A form got lost, and for two months no pension has come.
+      They say it can only be put right on a computer. You have told nobody.
+  - knows: [iqbal]
+    what: >-
+      You were at the pension office today from two to four. So you did not see who left the umbrella, and you do
+      not say where you were.
+  - knows: [meera]
+    what: >-
+      Last week there was a letter in the pocket of Iqbal's kurta. It began: To the family of the late Mr. Iqbal.
+      You have not asked him.
+  - { knows: [sharda], what: "Iqbal used to drink four chai an evening. For two months it has been one." }
+
+  # Tanvi's job
+  - knows: [tanvi]
+    what: >-
+      You told your father you have a job on the third floor of Sunrise Chambers. There is no job. He was proud and
+      stopped sending money.
+  - knows: [raju]
+    what: >-
+      Tanvi says she works on the third floor of Sunrise Chambers. You carry chai there every day and have never
+      seen her.
+  - knows: [iqbal]
+    what: Last week Tanvi let you read a letter in which she asks for a job. But she says she has one.
+
+  # In three days. Both sides keep something from the other
+  - knows: [sharda]
+    what: >-
+      Your son in Pune has found a man who would take over the stall. You have to say yes or no by {day+3}. Nobody
+      in the lane knows.
+  - knows: [tanvi]
+    what: >-
+      Last night, through the floor, you heard Sharda on the phone: I will tell them on {day+3}. Nobody knows yet.
+  - knows: [raju, meera, iqbal, tanvi]
+    what: >-
+      On {day+3} the stall is 25 years old, and you plan a surprise with the others. Not one word of it to Sharda, or
+      where she can hear you.
+
+  - text: { from: sharda, to: The Lane, say: "who left a red umbrella at my stall. it has not rained for three weeks." }
+  - text: { from: iqbal, to: The Lane, say: "It is not mine. I did not see who left it." }
+  - text: { from: raju, to: Without Sharda, say: "25 years on {day+3}!! what do we do for her. I have 35 rupees" }
+  - text: { from: sharda, to: raju, say: "raju. 40 rupees. since {day-2}." }
+  - text: { from: raju, to: iqbal, say: "uncle she asked again about the 40. I said nothing. promise is promise" }
+  - text: { from: meera, to: tanvi, say: "were you at your window today? around three?" }

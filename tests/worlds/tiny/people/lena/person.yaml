@@ -1,0 +1,12 @@
+name: Lena
+age: 44
+role: drives the last tram
+purse: 60
+energy: 65
+at: kiosk
+color: "#5B8E55"
+can: [notes, computer]
+texts_like: ["next stop: no."]
+knows:
+  ida: The only person who never asks you how you are.
+  bruno: He rings his bell at ducks.

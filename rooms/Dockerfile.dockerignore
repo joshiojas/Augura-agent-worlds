@@ -1,0 +1,9 @@
+# Only what the image of `rooms` needs goes to the build
+*
+!rooms
+!LICENSE
+!NOTICE
+!licences
+**/__pycache__
+**/*.md
+**/.DS_Store

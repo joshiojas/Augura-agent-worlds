@@ -1,0 +1,6 @@
+{
+  "name": "augura-agent-worlds-openclaw",
+  "private": true,
+  "description": "Pins the OpenClaw that thinks for the people of the worlds",
+  "dependencies": { "openclaw": "2026.12.22" }
+}

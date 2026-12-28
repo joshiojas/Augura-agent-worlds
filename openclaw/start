@@ -1,0 +1,34 @@
+#!/bin/sh
+# Waits for the settings the world writes, then becomes the OpenClaw gateway.
+set -eu
+umask 077
+mkdir -p "$HOME" "$OPENCLAW_STATE_DIR" "$TMPDIR"
+# Only what Node has compiled already may stay: with it the next start takes half the time.
+find "$TMPDIR" -mindepth 1 -maxdepth 1 ! -name node-compile-cache -exec rm -rf {} +
+
+claude-sign-in --watch &
+
+if [ ! -s "$OPENCLAW_CONFIG_PATH" ]; then
+  echo "Waiting for the settings from the world"
+  while [ ! -s "$OPENCLAW_CONFIG_PATH" ]; do sleep 1; done
+fi
+
+# On a very slow computer OpenClaw can give up on our plugin, and it never tries again. Then nobody could think, so it
+# starts over: this ends the gateway, and Docker brings it back.
+not_without_our_plugin() {
+  began=$(date +%s)
+  until healthy /readyz; do
+    kill -0 "$1" || return
+    sleep 2
+  done
+  last=$(($(date +%s) * 2 - began + 20))       # it gets as long again as it has taken so far
+  while [ "$(date +%s)" -lt $last ]; do
+    if healthy; then return; fi
+    sleep 2
+  done
+  echo "OpenClaw came up without our plugin. This computer is very busy, or very slow. Once more..."
+  kill "$1"
+}
+not_without_our_plugin $$ 2>/dev/null &
+
+exec node /app/node_modules/openclaw/openclaw.mjs gateway

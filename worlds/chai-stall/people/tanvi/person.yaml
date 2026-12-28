@@ -1,0 +1,22 @@
+name: Tanvi
+age: 22
+role: studies accounts, has the only laptop
+about: >-
+  Lives above the stall with an old laptop, a hard exam and a rent that is due. Sees everything from her window and
+  says half of it.
+purse: 70
+energy: 60
+at: home
+color: "#6A5ACD"
+work:
+  what: type up bills for the shops
+  at: stall
+  pays_hour: 30
+  tires_hour: 6
+  hours: ["10:00-13:00", "17:30-20:30"]
+can: [notes, computer]
+knows:
+  sharda: She sends up a chai when your light is on late, and never says it was her.
+  raju: Cheerful and always broke, like you, only he admits it.
+  meera: You admire her. She does it all alone and asks nobody.
+  iqbal: He reads your letters before you send them and puts the commas right.

@@ -1,0 +1,230 @@
+# A new number in the file VERSION makes a release: the checks, the images for both processors, the two scripts with the
+# exact sums of these images, and a stranger who tries them. Only then does the one line in the README lead to it.
+#
+# The very first time GitHub keeps the images private, and "stranger" ends with a sentence that says so. Then open the
+# three packages, choose "Change visibility", "Public", and let the failed jobs of the newest run start again. Never those
+# of an older one: it would hand out its old version as the latest.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash        # named, so that a step also fails when the first part of a pipe fails
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGES: ghcr.io/joshiojas/augura-agent-worlds
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION has to be like 0.1.0"
+            exit 1
+          fi
+          # A release that didn't get past the stranger is still a prerelease, and is made again
+          finished=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --exclude-drafts --exclude-pre-releases \
+            --json tagName --jq ".[] | select(.tagName == \"v$version\") | .tagName")
+          if [ -n "$finished" ]; then new=no; else new=yes; fi
+          echo "Version $version. New: $new"
+          { echo "version=$version"; echo "new=$new"; } >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: version
+    if: needs.version.outputs.new == 'yes'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  images:
+    needs: [version, check]
+    strategy:
+      matrix:
+        program: [world, openclaw, rooms]
+        processor: [amd64, arm64]
+    runs-on: ${{ matrix.processor == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sign in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push, without a name yet
+        env:
+          PROGRAM: ${{ matrix.program }}
+          PROCESSOR: ${{ matrix.processor }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          recipe=$PROGRAM/Dockerfile
+          if [ "$PROGRAM" = world ]; then recipe=Dockerfile; fi
+          docker buildx create --use --driver docker-container
+          docker buildx build . --file "$recipe" \
+            --platform "linux/$PROCESSOR" \
+            --build-arg "AW_VERSION=$VERSION" \
+            --provenance=false \
+            --output "type=image,name=$IMAGES/$PROGRAM,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file built.json
+          mkdir sums
+          jq -er '."containerimage.digest"' built.json > "sums/$PROGRAM-$PROCESSOR"
+          cat "sums/$PROGRAM-$PROCESSOR"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sums-${{ matrix.program }}-${{ matrix.processor }}
+          path: sums/
+          retention-days: 3
+
+  # One name for both processors. Docker takes the right one by itself
+  names:
+    needs: [version, images]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    outputs:
+      world: ${{ steps.join.outputs.world }}
+      openclaw: ${{ steps.join.outputs.openclaw }}
+      rooms: ${{ steps.join.outputs.rooms }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sums-*
+          path: sums
+          merge-multiple: true
+      - name: Sign in to ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - id: join
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          for program in world openclaw rooms; do
+            image=$IMAGES/$program
+            docker buildx imagetools create --tag "$image:$VERSION" \
+              "$image@$(cat "sums/$program-amd64")" "$image@$(cat "sums/$program-arm64")"
+            sum=$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -er .digest)
+            echo "$program=$sum" | tee -a "$GITHUB_OUTPUT"
+          done
+
+  # A prerelease first: "latest", where the one line leads, stays the old one until the stranger was there
+  files:
+    needs: [version, names]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+          WORLD: ${{ needs.names.outputs.world }}
+          OPENCLAW: ${{ needs.names.outputs.openclaw }}
+          ROOMS: ${{ needs.names.outputs.rooms }}
+        run: |
+          python3 install/stamp.py --out dist --world "$WORLD" --openclaw "$OPENCLAW" --rooms "$ROOMS"
+          sh -n dist/worlds.sh
+          cat dist/SHA256SUMS
+          if [ "$(gh release view "v$VERSION" --json isPrerelease --jq .isPrerelease 2>/dev/null)" = true ]; then
+            gh release delete "v$VERSION" --yes --cleanup-tag
+          fi
+          gh release create "v$VERSION" dist/worlds.sh dist/worlds.ps1 dist/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --prerelease
+
+  # Somebody who has never been here, on both kinds of processors, and without any token
+  stranger:
+    needs: [version, files]
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    permissions: {}
+    env:
+      AW_NO_OPEN: '1'
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Get the scripts
+        run: |
+          for file in worlds.sh worlds.ps1 SHA256SUMS; do
+            curl -fsSL --retry 5 --retry-all-errors -O \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$file"
+          done
+          sha256sum -c SHA256SUMS
+      - name: May everybody have the images?
+        run: |
+          private=
+          for program in world openclaw rooms; do
+            path=${IMAGES#ghcr.io/}/$program
+            ask="https://ghcr.io/token?service=ghcr.io&scope=repository:$path:pull"
+            token=$(curl -sS "$ask" | jq -r '.token // empty')
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -I -H "Authorization: Bearer $token" \
+              -H 'Accept: application/vnd.oci.image.index.v1+json' "https://ghcr.io/v2/$path/manifests/$VERSION")
+            echo "$program: $status"
+            [ "$status" = 200 ] || private="$private $program"
+          done
+          if [ -n "$private" ]; then
+            page="https://github.com/${GITHUB_REPOSITORY%/*}?tab=packages"
+            echo "::error::These packages are not public yet:$private. Open each one at $page, then Package settings," \
+              "Change visibility, Public. Then let the failed jobs of this run start again."
+            exit 1
+          fi
+      - name: The one line
+        run: sh worlds.sh
+      - name: Do they run?
+        run: |
+          ~/.augura-worlds/bin/worlds status
+          curl -fsS http://127.0.0.1:8717/healthz | tee health.json
+          jq -e --arg version "$VERSION" '.version == $version' health.json
+          docker images --digests
+      - name: What the programs said
+        if: failure()
+        run: ~/.augura-worlds/bin/worlds logs
+      - run: ~/.augura-worlds/bin/worlds remove --yes
+
+  latest:
+    needs: [version, stranger]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release edit "v$VERSION" --prerelease=false --latest

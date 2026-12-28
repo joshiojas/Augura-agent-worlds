@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stands in for programs that would need the internet or more rights, and says so at once.
+name=$(basename "$0")
+case "$name" in
+    sudo) echo "sudo: you don't need more rights here. Everything in your home is yours already." ;;
+    git) echo "git isn't on this computer. Copy a file before you change it, or keep a folder for each version." ;;
+    *) echo "$name: this computer has no internet. It has python3, sqlite3, jq, bc and the usual tools." ;;
+esac >&2
+exit 1

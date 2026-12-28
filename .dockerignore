@@ -1,0 +1,15 @@
+# Only what the image of `world` needs goes to the build
+*
+!engine/requirements.txt
+!engine/worlds
+!worlds
+!page
+!LICENSE
+!NOTICE
+!licences
+page/node_modules
+page/dist
+page/test
+**/__pycache__
+**/*.pyc
+**/.DS_Store

@@ -1,0 +1,17 @@
+Augura Agent Worlds
+Copyright 2026 the Augura Agent Worlds authors
+
+Licensed under the Apache License, Version 2.0. See the file LICENSE.
+
+The images and the page hold work of others:
+
+- OpenClaw, Copyright (c) 2026 OpenClaw Foundation, MIT licence. Its text stands in licences/openclaw.txt.
+- React, React DOM and Scheduler, Copyright (c) Meta Platforms, Inc. and affiliates, MIT licence.
+- The fonts Yatra One, Anek and Kalam, SIL Open Font License 1.1. Their texts stand in page/src/fonts/.
+- PyYAML, Copyright (c) 2017-2021 Ingy döt Net and (c) 2006-2016 Kirill Simonov, MIT licence.
+- Python, Node.js, npm and Yarn, each under the licence that lies beside it in the image.
+- Debian. The licence of each of its packages is in the image under /usr/share/doc. We changed nothing in them, and Debian
+  keeps the source of every version: https://snapshot.debian.org
+
+The packages OpenClaw brings along carry their own licences, which stay beside them in the image under /app/node_modules. What a
+few of them forgot, and where to find the source of those under the Mozilla Public License, stands in licences/packages.txt.

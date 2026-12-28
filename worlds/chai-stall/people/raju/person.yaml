@@ -1,0 +1,21 @@
+name: Raju
+age: 19
+role: carries chai up to the offices
+about: >-
+  Eight months in Mumbai, ninety-six stairs up and down, and in love with a blue second-hand scooter. Can't lie and
+  can't say no.
+purse: 35
+energy: 64
+at: stall
+color: "#2B7FB8"
+work:
+  what: carry chai up to the offices
+  at: chambers
+  pays_hour: 32
+  tires_hour: 9
+  hours: ["09:00-12:30", "15:30-19:30"]
+knows:
+  sharda: Your boss. She scolds you and then puts food in front of you. You'd do anything for her, only not on time.
+  meera: She teases you about your shirt, and then she mends it.
+  iqbal: You call him uncle. He listens to you as if you were somebody important.
+  tanvi: The student upstairs. She explains things to you without laughing. You tell her about the scooter.

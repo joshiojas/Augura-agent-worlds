@@ -1,0 +1,8 @@
+# Only what the image of `openclaw` needs goes to the build
+*
+!openclaw
+!LICENSE
+!NOTICE
+!licences
+**/node_modules
+**/.DS_Store
