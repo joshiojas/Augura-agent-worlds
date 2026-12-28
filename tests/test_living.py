@@ -353,7 +353,9 @@ class Jobs(Room):
         self.assertIn("You worked for 60 minutes and earned 9 euros.", self.page("ida")[1])
         self.works("ida", {"op": "work", "minutes": 100})
         self.clock.turn(40 * MINUTE)
-        self.works("ida", {"op": "rest", "minutes": 10})  # going early pays for what was done
+        self.works("ida", {"op": "rest", "minutes": 10})  # who only has nothing to say goes on with the work
+        self.assertEqual((self.person("ida")["activity"], self.purse("ida")), ("work", 99))
+        self.works("ida", {"op": "go", "place": "the canal"})  # going early pays for what was done
         self.assertEqual(self.purse("ida"), 105)
         self.audit()
 
