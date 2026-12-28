@@ -1,5 +1,7 @@
 """One look from the question to what came of it, who looks up when, and what happens when something breaks."""
 
+from contextlib import redirect_stdout
+import io
 import json
 import re
 import threading
@@ -9,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from engine_help import MONDAY_NOON, Room, answer
-from worlds import life, picture, pretend, steps
+from worlds import life, picture, pretend, reads, steps
 from worlds.pretend import Script, Trouble
 
 HOUR = 3600
@@ -114,6 +116,48 @@ class Looks(Room):
             {"op": "say", "say": "again"},
         ]
         self.assertEqual([one["op"] for one in life.in_order(do)], ["say", "go"])
+
+    def test_a_text_that_comes_while_they_think_about_the_one_before_wakes_them_again(self):
+        self.begin()
+        self.quiet()
+        self.works("bruno", {"op": "text", "to": "Ida", "say": "Are you there?"})
+        self.clock.turn(20)
+        think = self.life.mind.think
+
+        def slowly(who, *asked, **more):
+            if who == "ida":  # her page is written, and this isn't on it
+                self.clock.turn(60)
+                self.works("bruno", {"op": "text", "to": "Ida", "say": "The oven is on fire!"})
+            return think(who, *asked, **more)
+
+        with patch.object(self.life.mind, "think", slowly):
+            self.life.look("ida")
+        due, _ = self.life.due_of("ida")
+        self.assertIsNotNone(due)
+        self.assertLess(due - self.life.t(), 60_000)
+        self.assertIn("on fire", self.page("ida")[1])
+        self.clock.turn(60)
+        self.life.look("ida")
+        self.assertEqual(self.rows("SELECT * FROM wake WHERE who='ida'"), [])  # and that was all
+
+    def test_a_reason_from_the_very_moment_they_looked_up_has_done_its_work_too(self):
+        self.begin()
+        self.quiet()
+        think = self.life.mind.think
+
+        def wake():
+            with self.life.store.write() as db:
+                self.life.moment(db).wake("ida", "note", 0, "a")
+
+        def slowly(*asked, **more):
+            self.clock.turn(20)
+            wake()
+            return think(*asked, **more)
+
+        wake()
+        with patch.object(self.life.mind, "think", slowly):
+            self.life.look("ida")
+        self.assertEqual([row["due"] for row in self.rows("SELECT due FROM wake WHERE who='ida'")], [self.life.t()])
 
     def test_an_answer_that_comes_after_a_pause_waits_until_it_goes_on(self):
         self.begin()
@@ -285,6 +329,26 @@ class Rhythm(Room):
         said = self.rows("SELECT words FROM event WHERE kind='rent' AND who='ida'")
         self.assertEqual([row["key"][-10:] for row in paid], ["2026-05-05", "2026-05-06"])
         self.assertEqual(len(said), 2)
+
+    def test_a_daily_event_that_went_wrong_is_tried_again(self):
+        tried = []
+
+        def kettle(m, late):
+            tried.append(m.now.clock)
+            m.db.execute("INSERT INTO fact VALUES('ida',?,'The kettle was filled.')", (100 + len(tried),))
+            if len(tried) < 3:
+                raise OSError("no water")
+
+        def broken(world):
+            raise ValueError("what time is it?")
+
+        self.begin()
+        self.quiet()
+        events = steps.Daily("broken", broken, kettle), steps.Daily("kettle", lambda world: 20 * 60 + 30, kettle)
+        with patch.dict(steps.DAILY, {event.name: event for event in events}), redirect_stdout(io.StringIO()):
+            self.turn(3 * HOUR)
+        self.assertEqual(tried, ["20:30", "20:40", "20:50"])
+        self.assertEqual(self.rows("SELECT n FROM fact WHERE n>100"), [{"n": 103}])  # nothing is left of the others
 
     def test_what_nobody_can_see_any_more_goes_after_two_weeks(self):
         self.begin()
@@ -504,6 +568,34 @@ class Troubles(Room):
         done = self.rows("SELECT who,count(*) AS n FROM look WHERE state='done' GROUP BY who ORDER BY who")
         self.assertEqual([row["who"] for row in done], ["bruno", "lena"])
         self.assertGreater(min(row["n"] for row in done), 10)
+
+    def test_a_page_that_cannot_be_written_is_not_tried_every_second(self):
+        tried = []
+        self.begin()
+        self.quiet()
+        with self.life.store.write() as db:
+            self.life.moment(db).wake("ida", "note", 0, "n")
+        with patch.dict(reads.PARTS), redirect_stdout(io.StringIO()):
+            reads.part("broken", order=1, rank=1)(lambda m: tried.append(m.who) or 1 / 0)
+            for _ in range(130):
+                for who in self.life.tick():
+                    self.life.look(who)
+                self.clock.turn(1)
+        self.assertIn(len(tried), (2, 3))
+        self.assertEqual(self.one("SELECT count(*) AS n FROM wake WHERE who='ida'")["n"], 1)  # nothing is forgotten
+
+    def test_a_page_that_cannot_be_written_while_the_ai_is_away_is_left_alone_for_longer_each_time(self):
+        tried = []
+        self.begin(mind=Script(Trouble("gone", "Away.")))
+        self.quiet()
+        with patch.dict(reads.PARTS), redirect_stdout(io.StringIO()):
+            self.life.look("ida")
+            reads.part("broken", order=1, rank=1)(lambda m: tried.append(m.who) or 1 / 0)
+            for _ in range(600):
+                for who in self.life.tick():
+                    self.life.look(who)
+                self.clock.turn(1)
+        self.assertIn(len(tried), range(3, 9))
 
     def test_a_page_that_is_too_long_means_that_the_ai_is_there(self):
         self.begin(mind=Script(Trouble("gone", "Away."), Trouble("too_long", "Too long.")))

@@ -85,6 +85,30 @@ class Ledger(Room):
         with self.store.read() as db:
             return store.get(db, "a")
 
+    def test_closing_waits_for_whoever_is_reading(self):
+        """To close a connection in somebody else's hands can end the whole program, without a word."""
+        reading, enough, found = threading.Event(), threading.Event(), []
+
+        def read():
+            with self.store.read() as db:
+                db.execute("SELECT * FROM meta").fetchone()
+                reading.set()
+                enough.wait(5)
+                found.append(store.get(db, "a"))
+
+        with self.store.write() as db:
+            store.put(db, "a", 1)
+        reader, closer = threading.Thread(target=read), threading.Thread(target=self.store.close)
+        reader.start()
+        reading.wait(5)
+        closer.start()
+        closer.join(0.2)
+        self.assertTrue(closer.is_alive())
+        enough.set()
+        reader.join(5)
+        closer.join(5)
+        self.assertEqual((closer.is_alive(), found), (False, [1]))
+
     def test_a_copy_is_whole_and_can_be_opened(self):
         self.book("a", {"purse:ida": 50, "outside:gifts": -50})
         self.store.backup(self.folder / "copy.db")

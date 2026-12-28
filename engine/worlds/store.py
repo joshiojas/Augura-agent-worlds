@@ -86,31 +86,38 @@ class Store:
 
     @contextmanager
     def read(self):
-        db = self._reader()
-        if db.in_transaction:  # a read inside a read sees the same moment
-            yield db
-            return
-        db.execute("BEGIN")
-        try:
-            yield db
-        finally:
-            db.execute("ROLLBACK")
+        db, reading = self._reader()
+        with reading:
+            if db.in_transaction:  # a read inside a read sees the same moment
+                yield db
+                return
+            db.execute("BEGIN")
+            try:
+                yield db
+            finally:
+                db.execute("ROLLBACK")
 
     def _reader(self):
-        """Every thread keeps a connection of its own, so that nobody waits for anybody."""
-        db = getattr(self._local, "db", None)
-        if db is None:
-            db = self._local.db = self._open()
-            db.execute("PRAGMA query_only=ON")
+        """Every thread keeps a connection of its own, so that nobody waits for anybody. Only close() does, by the lock
+        beside it."""
+        mine = getattr(self._local, "mine", None)
+        if mine is None:
+            mine = self._local.mine = self._open(), threading.RLock()
+            mine[0].execute("PRAGMA query_only=ON")
             with self._readers_lock:
-                self._readers.append(db)
-        return db
+                self._readers.append(mine)
+        return mine
 
     def close(self):
-        with self.lock, self._readers_lock:
-            for db in [*self._readers, self._writer]:
+        """Waits for whoever is reading. A connection that is closed in the middle of a question takes the whole
+        program with it."""
+        with self._readers_lock:
+            readers, self._readers = self._readers, []
+        for db, reading in readers:
+            with reading:
                 db.close()
-            self._readers.clear()
+        with self.lock:
+            self._writer.close()
 
     def backup(self, path):
         """A whole copy in one file, also while people live in here."""

@@ -118,7 +118,7 @@ class Talk(Room):
                 talk.deliver(m, chat, f"Bruno, what about question {n}?")
         self.assertNotIn("question 0", self.page("bruno")[1])
         self.assertIn("question 3", self.page("bruno")[1])
-        self.works("bruno", {"op": "rest", "minutes": 5})
+        self.works("bruno", {"op": "rest", "minutes": 5.5})  # half a minute is no matter
         self.assertIn(("bruno", "bruno+ida"), [(row["who"], row["ref"]) for row in self.rows("SELECT * FROM wake")])
         self.assertIn("question 0", self.page("bruno")[1])
         self.assertNotIn("New, 19:30 Ida: \"Bruno, what about question 3", self.page("bruno")[1])
@@ -202,6 +202,10 @@ class Money(Room):
         self.assertIn("Ida gave you 10 euros.", self.page("bruno")[1])
         self.assertIn("only 80 euros", self.refused("ida", {"op": "give", "to": "Bruno", "much": 81}))
         self.assertIn("whole number", self.refused("ida", {"op": "give", "to": "Bruno", "much": -5}))
+        for much in (2.75, "2.75", 0.5, 1e400):  # half a coin isn't quietly a whole one
+            self.assertIn("whole number", self.refused("ida", {"op": "give", "to": "Bruno", "much": much}))
+        self.works("ida", {"op": "give", "to": "Bruno", "much": 3.0})
+        self.assertEqual(self.purse("ida"), 77)
         self.audit()
 
     def nights(self, n):

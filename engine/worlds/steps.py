@@ -138,11 +138,14 @@ class Moment:
         )
 
     def wake(self, who, reason, seconds=0, ref=""):
-        """Has somebody look up. The earlier time wins when they were to be woken for the same thing already."""
+        """Has somebody look up. The earlier time wins when they were to be woken for the same thing already. But if
+        they are thinking right now, that one has done its work, and this is about something new."""
         if reason not in WAKES:
             raise KeyError(reason)
         self.db.execute(
-            "INSERT INTO wake(who,reason,ref,due) VALUES(?,?,?,?) ON CONFLICT DO UPDATE SET due=min(due,excluded.due)",
+            "INSERT INTO wake(who,reason,ref,due) VALUES(?,?,?,?) ON CONFLICT DO UPDATE SET due=CASE WHEN due<="
+            "(SELECT t FROM look WHERE who=excluded.who AND state IN ('asking','answered')) THEN excluded.due"
+            " ELSE min(due,excluded.due) END",
             (who, reason, ref, self.now.t + int(seconds * 1000)),
         )
 
@@ -472,7 +475,13 @@ def _number(name, kind, said):
     if isinstance(said, str):
         found = re.search(r"-?\d[\d,]*(\.\d+)?", said)
         said = float(found[0].replace(",", "")) if found else None
-    if isinstance(said, bool) or not isinstance(said, (int, float)) or said != said or not 1 <= said <= kind.most:
+    if (
+        isinstance(said, bool)
+        or not isinstance(said, (int, float))
+        or not 1 <= said <= kind.most
+        or said != int(said)
+        and name != "minutes"  # half a coin matters, half a minute doesn't
+    ):
         raise No(f'"{name}" has to be a whole number from 1 to {kind.most:,}.')
     return int(said)
 
