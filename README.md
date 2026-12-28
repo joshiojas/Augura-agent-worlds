@@ -131,7 +131,8 @@ which leads to an Ollama on your computer. [More about it](docs/how-it-works.md)
 ## Make your own world
 
 A world is a folder with text in it, no programming. A night train, a school of magic, a submarine with a broken kettle:
-[how to write a world](docs/a-world.md). Good ones are [welcome here](CONTRIBUTING.md).
+[how to write a world](docs/a-world.md). Good ones are [welcome here](CONTRIBUTING.md). If you can program and people shall do something new,
+[write a module](docs/a-module.md).
 
 ## What has been tried
 

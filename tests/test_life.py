@@ -117,6 +117,13 @@ class Looks(Room):
         ]
         self.assertEqual([one["op"] for one in life.in_order(do)], ["say", "go"])
 
+    def test_only_three_steps_are_done_and_the_long_one_comes_last(self):
+        self.begin()
+        self.quiet()
+        notes = [{"op": "remember", "about": "Bruno", "note": f"owes me {n} soups"} for n in range(2, 6)]
+        self.does("ida", {"op": "rest", "minutes": 10}, *notes)
+        self.assertEqual([row["op"] for row in self.rows("SELECT op FROM step ORDER BY n")], ["remember"] * 2 + ["rest"])
+
     def test_a_text_that_comes_while_they_think_about_the_one_before_wakes_them_again(self):
         self.begin()
         self.quiet()
@@ -584,6 +591,21 @@ class Troubles(Room):
         self.assertIn(len(tried), (2, 3))
         self.assertEqual(self.one("SELECT count(*) AS n FROM wake WHERE who='ida'")["n"], 1)  # nothing is forgotten
 
+    def test_a_look_that_cannot_begin_is_not_tried_every_second(self):
+        tried = []
+        self.begin()
+        self.quiet()
+        with self.life.store.write() as db:
+            self.life.moment(db).wake("ida", "note", 0, "n")
+        with patch.object(life.talk, "later", lambda m: tried.append(m.who) or 1 / 0), redirect_stdout(io.StringIO()):
+            for _ in range(130):
+                for who in self.life.tick():
+                    self.life.look(who)
+                self.clock.turn(1)
+        self.assertIn(len(tried), (2, 3))
+        self.assertEqual(self.rows("SELECT * FROM look"), [])
+        self.assertEqual(self.one("SELECT count(*) AS n FROM wake WHERE who='ida'")["n"], 1)
+
     def test_a_page_that_cannot_be_written_while_the_ai_is_away_is_left_alone_for_longer_each_time(self):
         tried = []
         self.begin(mind=Script(Trouble("gone", "Away.")))
@@ -664,7 +686,7 @@ class Troubles(Room):
                 self.assertIn(len(tries), range(15, 30))  # and not every five seconds
 
     def test_a_time_that_is_no_whole_number_is_no_fault_of_ours(self):
-        for clock in ("now", "story"):
+        for clock in ("now", "story", "always"):
             with self.subTest(clock):
                 self.begin(clock=clock, name=clock + ".db", mind=Script(Trouble("busy", "Too much.", 0)))
                 self.life.mind.answers[0].again_at = self.clock() + 45_000.5  # as speak.ms() gives it

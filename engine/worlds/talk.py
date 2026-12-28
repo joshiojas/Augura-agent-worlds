@@ -339,7 +339,7 @@ def _name(m, chat):
 def deliver(m, chat, say):
     """Puts a text into a chat and wakes who should hear of it."""
     if not m.db.execute("SELECT 1 FROM chat WHERE id=?", (chat,)).fetchone():
-        m.db.execute("INSERT INTO chat VALUES(?,NULL,?,NULL)", (chat, m.now.at))
+        m.db.execute("INSERT INTO chat(id,made) VALUES(?,?)", (chat, m.now.at))
         m.db.executemany("INSERT INTO member(chat,who) VALUES(?,?)", [(chat, one) for one in chat.split("+")])
     group = "+" not in chat
     lines = _quick_texts(m, chat)
@@ -398,7 +398,7 @@ def _all_groups(m):
 
 def open_group(m, name, group):
     chat = f"g{m.db.execute('SELECT count(*) FROM chat WHERE name IS NOT NULL').fetchone()[0] + 1}"
-    m.db.execute("INSERT INTO chat VALUES(?,?,?,NULL)", (chat, name, m.now.at))
+    m.db.execute("INSERT INTO chat(id,name,made) VALUES(?,?,?)", (chat, name, m.now.at))
     m.db.executemany("INSERT INTO member(chat,who) VALUES(?,?)", [(chat, one) for one in group])
     return chat
 

@@ -117,6 +117,23 @@ class Ledger(Room):
             self.assertEqual(store.balance(db, "purse:ida"), 50)
         copy.close()
 
+    def test_another_program_opens_the_same_new_ledger_or_copy_at_the_same_moment(self):
+        self.store.backup(self.folder / "copy.db")
+        new = f"PRAGMA journal_mode=WAL; BEGIN IMMEDIATE; {store.SCHEMA.read_text()}; PRAGMA user_version=1;"
+        for name, sql in (("copy.db", "BEGIN IMMEDIATE;"), ("new.db", new)):
+            with self.subTest(name):
+                opened, quicker = [], sqlite3.connect(self.folder / name, isolation_level=None)
+                self.addCleanup(quicker.close)
+                quicker.executescript(sql)
+                slower = threading.Thread(target=lambda: opened.append(store.Store(self.folder / name)))
+                slower.start()
+                slower.join(0.3)
+                self.assertEqual(opened, [])  # it waits
+                quicker.execute("COMMIT")
+                slower.join(20)
+                self.assertEqual(len(opened), 1)
+                opened[0].close()
+
     def test_something_else_is_no_ledger(self):
         Path(self.folder / "text").write_text("not a database, but long enough to be looked at" * 40)
         with self.assertRaises(store.WrongLedger):

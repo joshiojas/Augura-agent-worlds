@@ -6,7 +6,7 @@ they sleep where they are, and badly. Nobody is ever sent away, and the room can
 
 from .places import FOOD, TIRED, called, in_place
 from .reads import part
-from .steps import KINDS, NAMES, Daily, Field, No, Offer, Step, Wake, add, crowd, hhmm, listed
+from .steps import DAILY, KINDS, NAMES, Daily, Field, No, Offer, Step, Wake, add, crowd, hhmm, listed
 from .store import balance, record
 from .talk import outside
 
@@ -233,7 +233,7 @@ add(
 def _purse(m):
     coins, money, rent, row = purse(m), m.world.money, m.world.rent, m.row()
     yield f"You have {money.words(coins)}."
-    if rent and m.world.home:
+    if rent and m.world.home and "rent" in DAILY:  # a module can take the rent out
         yield from _rent_lines(m, coins, money, rent, row)
     goods, shops = _goods(m), sorted({good.at for good in m.world.shop.values()})
     cheapest = min((good.price for good in m.world.shop.values()), default=0)

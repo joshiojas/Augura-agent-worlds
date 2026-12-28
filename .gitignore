@@ -3,6 +3,8 @@ __pycache__/
 node_modules/
 page/dist/
 /dist/
+/build/
+*.egg-info/
 .venv/
 .DS_Store
 .ruff_cache/

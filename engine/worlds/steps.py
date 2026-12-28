@@ -20,6 +20,9 @@ from typing import Callable
 import unicodedata
 from zoneinfo import ZoneInfo
 
+from . import log, where
+from .store import no_room
+
 MOST_STEPS = 3  # in one answer
 MOST_OFFERED = 8  # shown at a time
 PRESSING = 84  # an offer of this weight can't wait
@@ -155,9 +158,17 @@ class Moment:
         self._be(activity, until, detail)
 
     def finish(self, cut=False):
-        """What they were doing is over, now. cut: before its time."""
+        """What they were doing is over, now, also when over() breaks. cut: before its time."""
         row = self.row()
-        ACTIVITIES[row["activity"]].over(self, row, json.loads(row["detail"]), cut)
+        self.db.execute("SAVEPOINT over")
+        try:
+            ACTIVITIES[row["activity"]].over(self, row, json.loads(row["detail"]), cut)
+        except Exception as error:
+            if no_room(error):  # that passes, and nobody loses their wages by it
+                raise
+            self.db.execute("ROLLBACK TO over")
+            log(f"The end of {row['activity']} of {self.who} went wrong: {where(error)}")
+        self.db.execute("RELEASE over")
         if self.row()["activity"] == row["activity"]:
             self._be("up", None, {})
 
@@ -215,17 +226,16 @@ class Step:
     offer: Callable  # (moment) -> Offer, or None when it can't be done now
     act: Callable  # (moment, **fields) -> what they are told about it. Raises No
     closes: bool = False  # takes time, so it comes last, and there is only one in an answer
-    outside: Callable = (
-        None  # (out, **fields) -> result, with out.rooms, out.who, out.ahead and out.zone. Slow, so it runs before act
-    )
-    # and outside of the ledger, and act gets what came of it as result=
-    twice: bool = True  # may simply be done again after a crash in the middle of it
+    outside: Callable = None  # (out, **fields) -> result, with out.rooms, out.who, out.key, out.ahead and out.zone.
+    # Slow, so it runs before act and outside of the ledger, and act gets what came of it as result=
+    twice: bool = True  # may simply be done again after a crash in the middle of it, with the same out.key
+    read: Callable = None  # (moment, body) -> the fields for act, instead of reading them by `fields`. Raises No
 
 
 @dataclass(frozen=True)
 class Wake:
     reason: str
-    words: str = ""  # said on the page, if the news alone doesn't explain it
+    words: str = ""  # for whoever reads the code. Nobody is told, so say with m.tell() what happened
     urgent: bool = False  # doesn't wait for the pace of the day
     sleepers: bool = False  # gets somebody out of bed
 
@@ -255,6 +265,8 @@ def add(*things):
     for thing in things:
         register, key = _REGISTERS[type(thing)]
         name = getattr(thing, key)
+        if register is STEPS and name != name.strip().casefold():  # what an AI writes is looked up like that
+            raise ValueError(f"the step {name} needs a name in small letters")
         if name in register:
             raise ValueError(f"there is a {type(thing).__name__} called {name} already")
         register[name] = thing
@@ -435,6 +447,8 @@ def meant(body):
 
 def understand(m, step, body):
     """The fields of a step as the step needs them. Raises No with a sentence that says what fits."""
+    if step.read:
+        return step.read(m, body)
     fields = {}
     for name, kind in step.fields.items():
         said = body.get(name)
