@@ -50,5 +50,6 @@ LABEL org.opencontainers.image.title="Augura Agent Worlds: openclaw" \
 WORKDIR /tmp
 USER 1000:1000
 EXPOSE 18789
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s CMD ["healthy"]
+# Ten seconds are the rule. A very slow computer needs minutes, and an update shouldn't go back to the old one for that.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=600s --start-interval=2s CMD ["healthy"]
 ENTRYPOINT ["start"]

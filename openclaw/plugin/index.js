@@ -52,6 +52,17 @@ export default definePluginEntry({
   name: "Only their words",
   description: "Everybody is asked exactly what the world asks them, and nothing else.",
   register(api) {
+    // Without this plugin no question comes through whole, so whoever wants to know if OpenClaw is ready asks here.
+    api.registerHttpRoute({
+      path: "/only-their-words",
+      match: "exact",
+      auth: "plugin", // everybody may ask, there is nothing to learn
+      handler: (_question, answer) => {
+        answer.writeHead(200, { "content-type": "application/json" });
+        answer.end('{"ready": true}');
+        return true;
+      },
+    });
     api.on("before_prompt_build", async (event) => ({ systemPrompt: unpack(event.prompt).system }));
     api.on("before_model_request", async (event) => ({ payload: onlyTheirWords(event.payload) }));
     api.on("agent_end", async (_event, context) => clearAway(api, context));

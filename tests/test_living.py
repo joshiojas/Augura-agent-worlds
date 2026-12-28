@@ -325,8 +325,14 @@ class Jobs(Room):
         for work in ("It was Karl, everybody on the canal says so.", "Otto and 962 others, I counted them twice."):
             said = self.refused("bruno", {"op": "hand_in", "job": "J1", "work": work})
             self.assertEqual(said, "That's not right. Find out more, ask the others, then hand it in again.")
-        self.works("bruno", {"op": "hand_in", "job": "J1", "work": "It's 9620 ducks, and OTTO leads them all."})
+        right = "It's 9620 ducks, and OTTO leads them all."
+        self.works("bruno", {"op": "hand_in", "job": "J1", "work": right})
         self.assertEqual(self.purse("bruno"), 19)
+        # It comes back some days later, and there is only this one answer
+        self.change("INSERT INTO job(id,n,what,pay,by,state,changed) SELECT 'J9',9,what,pay,by,'open',changed FROM job WHERE id='J1'")
+        self.works("bruno", {"op": "take_job", "job": "J9"})
+        self.works("bruno", {"op": "hand_in", "job": "J9", "work": right})
+        self.assertEqual(self.purse("bruno"), 28)
 
     def test_after_three_wrong_answers_it_is_somebody_elses_turn(self):
         ducks, sign = self.life.world.jobs

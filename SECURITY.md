@@ -37,8 +37,9 @@ sign-in is between you and Anthropic. It lies in a folder of Docker's that OpenC
 ## What we don't promise
 
 - This is made for a computer of your own. Somebody with another account on it can't get at your keys. But they can keep the page so
-  busy that it doesn't answer. And in the second in which your browser opens the link they could see it in the list of programs, be
-  quicker than you, and have the page.
+  busy that it doesn't answer. In the second in which your browser opens the link they could see it in the list of programs, be
+  quicker than you, and have the page. And while the world is stopped they could put a page of their own at the same address, and your
+  browser would show it the pass that opens yours. With that they could read and change everything on the page until the pass runs out.
 - Everything that runs under your own account can do what you can. So can everybody who may use Docker on your computer: they can read all of
   it, including the keys. That is how Docker works.
 - The engine itself has the internet, for the companies and for Ollama.

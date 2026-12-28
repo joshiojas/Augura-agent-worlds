@@ -1,7 +1,11 @@
 #!/bin/bash
-# Is the gateway ready? Without settings there is nothing to do yet, and that is fine too.
+# Is the gateway ready, and our plugin with it? Without settings there is nothing to do yet, and that is fine too.
+# healthy PATH: does the gateway say yes to this one?
 [ -s "$OPENCLAW_CONFIG_PATH" ] || exit 0
-exec 3<>/dev/tcp/127.0.0.1/18789 || exit 1
-printf 'GET /readyz HTTP/1.0\r\nhost: 127.0.0.1\r\n\r\n' >&3
-read -r -t 4 _ status _ <&3
-[ "$status" = 200 ]
+says_yes() {
+  exec 3<>/dev/tcp/127.0.0.1/18789 || return 1
+  printf 'GET %s HTTP/1.0\r\nhost: 127.0.0.1\r\n\r\n' "$1" >&3
+  read -r -t 2 _ status _ <&3
+  [ "$status" = 200 ]
+}
+if [ $# -gt 0 ]; then says_yes "$1"; else says_yes /readyz && says_yes /only-their-words; fi

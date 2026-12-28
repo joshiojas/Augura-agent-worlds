@@ -48,10 +48,10 @@ So it reads a shorter page, chooses from three things at most, does one of them,
 that takes two looks, whoever has waited longest comes first. What you leave for them, a note or money, gets a look of its own. An AI
 that can do more gets the whole page.
 
-**A large model takes a short break now and then.** Ollama keeps the last page of everybody who asked in the memory, on top of the model,
+**A large model leaves the memory in between.** Ollama keeps the last page of everybody who asked in the memory, on top of the model,
 and nothing in a question switches that off. With a small model that is a gigabyte for a world of five. With `gemma4:12b` it would be five,
 more than a computer with 24 GB has left. So when it comes to more than 2 GB the engine lets the model go, and the next question brings it
-back. That one thought takes some seconds longer. How much a page takes stands as `old` in `engine/worlds/models.yaml`.
+back, with `gemma4:12b` after every second thought. That one thought takes some seconds longer. How much a page takes stands as `old` in `engine/worlds/models.yaml`.
 
 ## Where things are
 

@@ -67,6 +67,50 @@ class Together(unittest.TestCase):
         self.assertTrue(brain.METER.endswith(f":{mind.PORT}/v1"))
 
 
+class Start(unittest.TestCase):
+    """The first program of the container, with a pretend gateway and a clock that runs fast."""
+
+    def start(self, says_yes_to):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (folder / "openclaw.json").write_text("{}")
+        for name, does in {
+            "node": 'exec /bin/sleep 6',
+            "claude-sign-in": "exit 0",
+            "sleep": "exec /bin/sleep 0.02",
+            "date": f'echo x >> {folder}/clock; echo $(($(wc -l < {folder}/clock) * 5))',
+            "healthy": f'case " {says_yes_to} " in *" ${{1:-both}} "*) exit 0 ;; *) exit 1 ;; esac',
+        }.items():
+            (folder / name).write_text(f"#!/bin/sh\n{does}\n")
+            (folder / name).chmod(0o755)
+        try:
+            return subprocess.run(
+                ["sh", OPENCLAW / "start"],
+                env={
+                    "PATH": f"{folder}:/usr/bin:/bin",
+                    "HOME": f"{folder}/home",
+                    "TMPDIR": f"{folder}/tmp",
+                    "OPENCLAW_STATE_DIR": f"{folder}/state",
+                    "OPENCLAW_CONFIG_PATH": f"{folder}/openclaw.json",
+                },
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+        except subprocess.TimeoutExpired:
+            return None  # it lives
+
+    def test_a_gateway_with_our_plugin_lives(self):
+        self.assertIsNone(self.start("/readyz both"))
+
+    def test_a_gateway_that_takes_its_time_lives(self):
+        self.assertIsNone(self.start(""))
+
+    def test_a_gateway_without_our_plugin_ends(self):
+        ended = self.start("/readyz")
+        self.assertIsNotNone(ended, "Docker can't start it again when it doesn't end")
+        self.assertIn("without our plugin", ended.stdout)
+
+
 @unittest.skipUnless(shutil.which("node"), "there is no node on this computer")
 class Plugin(unittest.TestCase):
     """What the plugin does with a question, without OpenClaw."""

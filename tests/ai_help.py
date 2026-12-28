@@ -121,6 +121,8 @@ class OpenClaw:
         self.extra: dict = {}  # added to what the meter gets
         self.said = None  # answers this instead of asking the meter
         self.broken = False  # hangs up in the middle
+        self.plugin = True  # is ours loaded? The very slow ones come up without it
+        self.stuck = None  # an event: takes the question and only goes on when it is set
         self.server = Server(self.answer)
         self.address = f"127.0.0.1:{self.server.port}"
 
@@ -130,8 +132,12 @@ class OpenClaw:
     def answer(self, path, body, headers, send):
         if headers["authorization"] != f"Bearer {self.brain.secret('gateway')}":
             return send(401, {"error": {"message": "Unauthorized"}})
+        if path == "/only-their-words":
+            return send(200, {"ready": True}) if self.plugin else send(404, {"error": {"message": "Not found"}})
         if path == "/v1/models":
             return send(200, {"data": [{"id": f"openclaw/{who}"} for who in self.people()]})
+        if self.stuck:
+            self.stuck.wait(20)
         if self.said:
             return send(*self.said)
         who = body["model"].removeprefix("openclaw/")

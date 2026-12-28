@@ -109,6 +109,26 @@ class TheWay(Thinking):
         self.assertEqual(self.mind.try_out("a", "b", SHAPE, wait=10).text, ANSWER)
         self.assertEqual(self.mind.ai()["state"], "fine")
 
+    def test_openclaw_without_our_plugin_is_not_there_yet(self):
+        """On a very slow Mac it came up like that. It starts over by itself, and nobody asks it anything before."""
+        self.claw.plugin = False
+        self.assertEqual(self.trouble().kind, "gone")
+        with self.assertRaises(Trouble) as caught:
+            self.mind.try_out("a", "b", SHAPE, wait=0)
+        self.assertIn("OpenClaw", caught.exception.words)
+        self.assertEqual(self.ai.asked, [])
+        self.claw.plugin = True
+        self.assertEqual(self.mind.try_out("a", "b", SHAPE, wait=0).text, ANSWER)
+
+    def test_openclaw_comes_back_without_our_plugin(self):
+        """It knew everybody before, so nobody would look again."""
+        self.think()
+        self.claw.plugin, self.claw.extra = False, {"tools": [{"type": "function"}]}
+        self.assertEqual(self.trouble().kind, "fault")
+        with self.assertRaises(Trouble) as caught:
+            self.mind.try_out("a", "b", SHAPE, wait=0)
+        self.assertIn("OpenClaw", caught.exception.words)
+
     def test_words_that_openclaw_adds_are_noticed(self):
         self.claw.extra = {"tools": [{"type": "function", "function": {"name": "exec"}}]}
         self.assertEqual(self.trouble().kind, "fault")
@@ -130,6 +150,19 @@ class TheWay(Thinking):
         self.assertEqual(self.trouble().kind, "slow")
         self.assertLess(time.monotonic() - began, 5)
         self.assertEqual(self.mind.ai()["state"], "fine")  # one slow thought says nothing about the AI
+
+    def test_openclaw_takes_the_question_and_never_asks_the_ai(self):
+        """Then the AI isn't slow, and a smaller one wouldn't help."""
+        from worlds import mind
+
+        self.claw.stuck = threading.Event()
+        self.addCleanup(self.claw.stuck.set)
+        old, mind.PATIENCE["ollama"] = mind.PATIENCE["ollama"], 1
+        self.addCleanup(mind.PATIENCE.update, ollama=old)
+        trouble = self.trouble()
+        self.assertEqual(trouble.kind, "gone")
+        self.assertIn("OpenClaw", trouble.words)
+        self.assertEqual(self.ai.asked, [])
 
     def test_closing_ends_everything_at_once(self):
         gate = threading.Event()

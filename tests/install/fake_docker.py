@@ -88,6 +88,10 @@ def main() -> None:
     elif words[0] == "run" and "compose" in words:
         command = [sys.executable, str(ENGINE), *words[words.index("compose") + 1:]]
         said = subprocess.run(command, capture_output=True, text=True, check=True).stdout.rstrip("\n")
+    elif words[1:2] == ["ls"] and any(
+        not word.startswith("-") and before != "--filter" for before, word in zip(words[1:], words[2:])
+    ):
+        sys.exit(f"'docker {words[0]} ls' accepts no arguments")
     elif words[:2] == ["container", "ls"]:
         said = "\n".join(has["running"].values() if "{{.Image}}" in call else has["running"])
     elif words[:2] == ["container", "rm"]:

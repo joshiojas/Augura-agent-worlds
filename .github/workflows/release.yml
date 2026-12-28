@@ -2,7 +2,8 @@
 # exact sums of these images, and a stranger who tries them. Only then does the one line in the README lead to it.
 #
 # The very first time GitHub keeps the images private, and "stranger" ends with a sentence that says so. Then open the
-# three packages, choose "Change visibility", "Public", and let the failed jobs run again.
+# three packages, choose "Change visibility", "Public", and let the failed jobs of the newest run start again. Never those
+# of an older one: it would hand out its old version as the latest.
 name: release
 
 on:

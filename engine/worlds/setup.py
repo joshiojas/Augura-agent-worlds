@@ -122,7 +122,7 @@ class Setup:
         self.watched, self.changed, self.env = watched, changed, env
         known = yaml.safe_load(ADVICE.read_text(encoding="utf-8"))
         self.local, self.companies = known["local"], {company["id"]: company for company in known["companies"]}
-        self.memory, self.room = _memory(env, known["kept"])
+        self.memory, self.room, self.quick = _memory(env, known["kept"])
         self.ollama = Ollama(settings.ollama)
         self.found, self.claude = {"state": "looking", "models": []}, None
         self.pulling = Pulling(
@@ -190,19 +190,18 @@ class Setup:
 
     def advice(self) -> list[dict]:
         """The models that fit, the largest first, and one of them is good to begin with. When nothing fits the smallest
-        one, with a warning."""
+        one, with a warning. A large one is only good to begin with where a graphics chip helps."""
         here = [model["name"] for model in self.found["models"]]
         rows = [row for row in self.local if self.room is None or row["needs"] <= self.room]
         extra = ""
-        good = [row["name"] for row in rows if row.get("tried") and (self.room is not None or row["needs"] <= SURE)]
+        good = [row["name"] for row in rows if row.get("tried") and row["needs"] <= max(self.quick, SURE)]
         best = next(iter(good or [row["name"] for row in rows]), None)
-        if not rows:
-            rows, extra = (
-                self.local[-1:],
-                " And this computer has little memory even for this one.",
-            )
+        fits = bool(rows)
+        if not fits:
+            rows, extra = self.local[-1:], " And this computer has little memory even for this one."
         return [{"name": row["name"], "gb": row["gb"], "needs_gb": row["needs"], "words": row["words"] + extra,
-                 "here": any(same(row["name"], name) for name in here), "best": row["name"] == best} for row in rows]
+                 "here": any(same(row["name"], name) for name in here), "fits": fits, "best": row["name"] == best}
+                for row in rows]
 
     def _size(self, model: str) -> float | None:
         return next((row["gb"] for row in self.local if same(row["name"], model)), None)
@@ -472,6 +471,7 @@ class Setup:
     def _ask_somebody(self, ai: dict, number: int, show: Callable[[dict], None]) -> dict:
         """One or two real questions. The second one counts, because the first has to load the model."""
         began, thought, said, unreadable = time.monotonic(), None, None, 0
+        ready = began                                           # since then OpenClaw isn't the reason any more
         while thought is None:
             if self.trials != number or self.over.is_set():
                 return {"state": "bad", "words": "This was broken off."}
@@ -486,7 +486,10 @@ class Setup:
                             "words": "It answers, but not in a form anybody here could use. Choose another model.",
                         }
             except Trouble as trouble:
-                if time.monotonic() - began > self._worth_waiting(ai, trouble):
+                now = time.monotonic()
+                if "OpenClaw" in trouble.words:
+                    ready = now
+                if now - (began if ready == now else ready) > self._worth_waiting(ai, trouble):
                     return {"state": "bad", "words": trouble.words}
                 show({"state": "running", "words": trouble.words})
                 self.over.wait(3)
@@ -541,13 +544,16 @@ class Setup:
         return None
 
 
-def _memory(env: dict, kept: dict) -> tuple[float | None, float | None]:
-    """(what the computer has, what is left for a model), in GB. None when the script couldn't tell."""
+def _memory(env: dict, kept: dict) -> tuple[float | None, float | None, float]:
+    """(what the computer has, what is left for a model, how large a model may be there and still be quick), in GB. The
+    first two are None when the script couldn't tell."""
     number = lambda name: float(env[name]) if re.fullmatch(r"\d{1,5}(\.\d+)?", env.get(name, "").strip()) else None
     memory, card = number("AW_MEMORY_GB"), number("AW_GRAPHICS_GB")
     rooms = ([max(memory - kept["docker"] - kept["system"], 0)] if memory else []) + ([card] if card else [])
     memory = int(memory) if memory and memory.is_integer() else memory
-    return memory or None, max(rooms) if rooms else None
+    room = max(rooms) if rooms else None
+    quick = room if room and env.get("AW_CHIP", "").startswith("Apple") else card   # there all the memory is the card's
+    return memory or None, room, quick or 0
 
 
 def sample(number: int) -> tuple[str, str, dict]:

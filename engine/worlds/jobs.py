@@ -265,7 +265,8 @@ def _hand_in(m, job, work):
     work = without_title(work, row["what"])
     missing = what_is_missing(work, row["what"]) or (
         "You've handed in the very same thing before."
-        if any(
+        if not _answer(m, row)  # where there is one right answer it may well be the same
+        and any(
             same(work) == same(old["work"] or "")
             for old in m.db.execute("SELECT work FROM job WHERE who=? AND id<>?", (m.who, job))
         )

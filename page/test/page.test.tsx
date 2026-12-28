@@ -175,12 +175,16 @@ describe('the setup', () => {
     expect(often({ ...lively, thoughts_a_day: 12_000 }, 5)).toBe('That is plenty for a whole day.')
   })
   it('does not call the memory enough when no model fits', () => {
-    fake('setup', ({ setup, ...state }) => ({
-      ...state,
-      setup: { ...setup, ollama: { ...setup.ollama, models: [] }, advice: { memory_gb: 4, models: [] } },
-    }))
+    fake('setup', ({ setup, ...state }) => {
+      const smallest = { ...setup.advice.models.at(-1)!, here: false, fits: false, best: false } // the engine always sends one
+      return {
+        ...state,
+        setup: { ...setup, ollama: { ...setup.ollama, models: [] }, advice: { memory_gb: 8, models: [smallest] } },
+      }
+    })
     render(<App />)
-    expect(screen.getByText(/has 4 GB of memory\.$/)).toBeTruthy()
+    expect(screen.getByText(/has 8 GB of memory\.$/)).toBeTruthy()
+    expect(screen.getByText('too big')).toBeTruthy()
     expect(screen.getByText(/No model fits/)).toBeTruthy()
   })
   it('does not send somebody to get Ollama who has it already', () => {

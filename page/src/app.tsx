@@ -33,8 +33,7 @@ function Waiting({ live }: { live: Live }) {
       <Porch title="The door is locked">
         <p>{live.words || 'This page only opens with the link from your terminal.'}</p>
         <p className="quiet">
-          That way no other page and no other program on this computer can look into your world. Your people are fine,
-          they don't need you to be here.
+          That way no other website can look into your world. Your people are fine, they don't need you to be here.
         </p>
       </Porch>
     )

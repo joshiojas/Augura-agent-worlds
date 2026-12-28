@@ -635,7 +635,7 @@ function Start-Claude {
 
 # $Kind is container, network or volume. Docker knows by itself what is ours, also when somebody deleted our folder
 function Get-Belonging([string]$Kind, [string]$What = '-q') {
-    $all = if ($Kind -eq 'container') { '--all' }
+    $all = @(if ($Kind -eq 'container') { '--all' })      # without @() it is a word, and @all would spell it out
     [void](Invoke-Docker $Kind ls @all $What --filter "label=com.docker.compose.project=$Name")
     $script:Said -split "`n" | Where-Object { $_.Trim() }
 }

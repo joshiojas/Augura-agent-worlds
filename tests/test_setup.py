@@ -212,10 +212,11 @@ class Advice(Case):
         return [row["name"] for row in self.setup.advice()], [row["name"] for row in self.setup.advice() if row["best"]]
 
     def test_for_this_computer(self):
-        fits, best = self.names(AW_MEMORY_GB="24")
+        mac = {"AW_CHIP": "Apple M4"}
+        fits, best = self.names(AW_MEMORY_GB="24", **mac)
         self.assertEqual(best, ["gemma4:12b"])                  # the largest one we have lived with
-        self.assertEqual(self.names(AW_MEMORY_GB="16")[1], ["qwen3.5:4b"])
-        self.assertEqual(self.names(AW_MEMORY_GB="64")[1], best)
+        self.assertEqual(self.names(AW_MEMORY_GB="16", **mac)[1], ["qwen3.5:4b"])
+        self.assertEqual(self.names(AW_MEMORY_GB="64", **mac)[1], best)
         self.assertEqual(self.names(AW_MEMORY_GB="14")[1], ["qwen3.5:2b-q4_K_M"])
         self.assertTrue(all(row["needs_gb"] <= 14 for row in self.setup.advice()))
         self.assertGreater(len(fits), 1)
@@ -230,6 +231,23 @@ class Advice(Case):
             self.assertIsNone(self.setup.state()["advice"]["memory_gb"])
             self.assertEqual(len(best), 1)
             self.assertLessEqual(next(row["needs_gb"] for row in self.setup.advice() if row["best"]), 5)
+
+    def test_a_large_one_is_only_good_to_begin_with_where_it_is_quick(self):
+        for more, best in (
+            ({}, "qwen3.5:4b"),
+            ({"AW_CHIP": "Intel(R) Core(TM) i9-13900K"}, "qwen3.5:4b"),
+            ({"AW_GRAPHICS_GB": "8"}, "qwen3.5:4b"),
+            ({"AW_GRAPHICS_GB": "16"}, "gemma4:12b"),
+        ):
+            fits, said = self.names(AW_MEMORY_GB="32", **more)
+            self.assertEqual(said, [best], more)
+            self.assertIn("gemma4:12b", fits)
+
+    def test_the_only_one_there_is_does_not_fit(self):
+        self.names(AW_MEMORY_GB="8")
+        self.assertEqual([row["fits"] for row in self.setup.advice()], [False])
+        self.names(AW_MEMORY_GB="24")
+        self.assertTrue(all(row["fits"] for row in self.setup.advice()))
 
     def test_a_graphics_card_counts(self):
         self.assertGreater(
@@ -287,6 +305,17 @@ class Trying(Case):
         self.assertEqual(self.setup.look()["state"], "missing")
         self.setup.try_ai()
         self.assertEqual(self.tried()["state"], "good")
+
+    def test_the_time_openclaw_took_is_not_the_ai_s(self):
+        """An AI that misses one question gets its own patience, also when OpenClaw had used up as much before."""
+        waiting = Trouble("gone", "OpenClaw is still on its way.")
+        self.mind.plan = [waiting, waiting, waiting, Trouble("gone", "Ollama doesn't answer."), 6]
+        self.setup.settings.put(ai={"kind": "ollama", "provider": None, "model": "gemma4:12b"})
+        self.assertEqual(self.setup.look()["state"], "found")
+        self.setup.over.wait = lambda seconds: time.sleep(0.5)
+        with mock.patch.object(setup, "WAIT_FOR_AI", 1):
+            self.setup.try_ai()
+            self.assertEqual(self.tried()["state"], "good")
 
     def test_the_words_change_when_a_thought_takes_long(self):
         answer, real = threading.Event(), self.mind.try_out

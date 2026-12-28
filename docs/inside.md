@@ -115,7 +115,8 @@ my-world compose`.
 ## Which model to begin with
 
 `engine/worlds/models.yaml` is the only place with names of models. The page marks the largest one that fits this computer *and* says
-`tried: true`. Set that only after an evening with it, and put into `words` what you have seen.
+`tried: true`. One that needs more than 5 GB is only marked where a graphics card has room for it, or on a Mac with an Apple chip. Set
+`tried` only after an evening with it, and put into `words` what you have seen.
 
 ## Volumes, ports, environment
 

@@ -25,7 +25,7 @@ export interface Setup {
 export interface ChosenAI { kind: 'ollama' | 'key' | 'claude'; provider?: string; model: string; words: string } // words: "qwen3.5 on this computer"
 export interface Trial { state: 'running' | 'good' | 'slow' | 'bad'; seconds?: number; words: string; said?: string } // said: what somebody answered, word for word
 export interface LocalModel { name: string; gb: number; fits: boolean; words?: string }
-export interface Advice { name: string; gb: number; needs_gb: number; words: string; here: boolean; best: boolean }
+export interface Advice { name: string; gb: number; needs_gb: number; words: string; here: boolean; fits: boolean; best: boolean }
 export interface Pull { model: string; percent: number | null; words: string; failed?: boolean }
 export interface Provider { id: string; name: string; key_page: string; has_key: boolean; models: { id: string; name: string; suggested?: boolean }[]; words?: string }
 export interface WorldCard { id: string; title: string; line: string; people: { id: string; name: string; role: string; color: string }[]; begins: string; problems: string[] }

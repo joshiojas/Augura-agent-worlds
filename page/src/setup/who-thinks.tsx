@@ -99,7 +99,7 @@ interface Row {
 
 /** What fits first, and then whatever else is already on this computer. */
 export function rowsOf(setup: Setup): Row[] {
-  const advised = setup.advice.models.map((one) => ({ ...one, fits: true }))
+  const advised = setup.advice.models
   const others = setup.ollama.models
     .filter((one) => !advised.some((other) => other.name === one.name))
     .map((one) => ({
@@ -163,7 +163,7 @@ function Local({ setup, picked, onPick }: { setup: Setup; picked: string; onPick
             <i>{one.gb} GB</i>
           </label>
         ))}
-        {!rows.length && (
+        {!rows.some((one) => one.fits) && (
           <p className="said-bad">No model fits this computer well. A key from an AI company is the better way here.</p>
         )}
       </fieldset>

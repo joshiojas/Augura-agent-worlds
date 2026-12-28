@@ -153,8 +153,9 @@ internet, and Docker had Python and Node.js there already.
 and start, a newer build over a living world, each container killed in the middle of the evening, and removing everything. Nobody lost a
 coin, and nothing was left. Somebody in a room tried to get out of it in many ways, and didn't.
 
-**Tried by GitHub for every change:** the same life on Linux with both kinds of processors, and on an old Mac with an Intel chip and Colima.
-On newer Macs and on Windows the script runs there with a pretend Docker.
+**Tried by GitHub for every change:** the same life on Linux with both kinds of processors. On a newer Mac and on Windows the script runs
+there with a pretend Docker. On an old Mac with an Intel chip and Colima the world was built, it started and found the Mac's own Ollama,
+but that computer is so slow that no thought has come to an end yet.
 
 **Tried with real models**, on the same computer. With `gemma4:12b`: pieces of an evening, the night, the rent, a rent nobody paid and the
 next morning, about 100 thoughts. With `qwen3.5:4b`: an evening, and a morning after an unpaid rent, 56 thoughts. Every answer of both could be

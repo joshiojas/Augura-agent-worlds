@@ -5,9 +5,10 @@
 #   needs    the memory it takes itself, in GB. Measured in our evenings, on Linux without a graphics chip. For the 26B
 #            an estimate
 #   old      what Ollama keeps on top for everybody who asked, their last page, in GB. Measured. Where that comes to more
-#            than 2 GB, the engine lets the model go now and then. Without a number it takes 0.15 for each GB of the model
+#            than 2 GB, the engine lets the model go in between. Without a number it takes 0.15 for each GB of the model
 #   tried    people have lived with it for an evening, and we have read what they said. The largest of these that
-#            fits is the one to begin with, and a larger one is only a click away
+#            fits is the one to begin with, and a larger one is only a click away. One that needs more than 5 GB is
+#            only for a graphics chip or a Mac with an Apple chip, because without one a thought takes a minute
 #   words    one honest sentence. Say nothing about how good it is unless you tried it
 # A computer of 24 GB has about 14 left for it: Docker takes about 4, the system and all that is open about 6.
 local:
@@ -39,7 +40,6 @@ local:
     gb: 1.9
     needs: 3
     old: 0.25
-    tried: true
     words: For small computers. In our tries people were quick and funny, and often mixed up who did what.
 
 # What the computer needs for itself, in GB

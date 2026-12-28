@@ -209,7 +209,7 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
                 </p>
                 <p>
                   {setup.ai?.kind === 'ollama'
-                    ? 'What they think and write stays on this computer.'
+                    ? 'What they think and write goes to your own Ollama and to nobody else.'
                     : 'What they think and write goes to the company whose AI you chose.'}{' '}
                   You can pause or end everything at any time.
                 </p>

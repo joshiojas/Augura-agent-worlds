@@ -356,6 +356,7 @@ export const SETUP: Setup = {
         needs_gb: 10,
         words: "Larger, for a computer with 24 GB. We haven't tried it yet.",
         here: false,
+        fits: true,
         best: false,
       },
       {
@@ -364,6 +365,7 @@ export const SETUP: Setup = {
         needs_gb: 4.5,
         words: 'Small. In our tries people listened to each other, joked, and remembered who owes whom.',
         here: false,
+        fits: true,
         best: true,
       },
       {
@@ -372,6 +374,7 @@ export const SETUP: Setup = {
         needs_gb: 3,
         words: 'For small computers. In our tries people were quick and funny, and often mixed up who did what.',
         here: true,
+        fits: true,
         best: false,
       },
     ],

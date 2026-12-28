@@ -39,7 +39,7 @@ HEAD_START = 600  # seconds an urgent question goes ahead. Not for ever, or the 
 FIRST_WAIT, LONGEST_WAIT = 5, 60  # seconds until somebody tries again when the AI is gone
 TELL_AGAIN = 20  # and never tell anybody to come back later than this: the watcher may have repaired it by then
 SLOW = 45  # seconds. Five people who think that long look up every four minutes at best
-GOING = 15  # seconds an Ollama may take to let its model go
+GOING = 5  # seconds an Ollama may take to let its model go
 AFTERWARDS = 10  # seconds OpenClaw may take to tidy up once the answer is there
 SHOWN = "One line in the terminal changes that, and the page shows it."
 HOLDS = ("gone", "sign_in", "busy")  # what concerns everybody, and not only this one thought
@@ -239,7 +239,7 @@ class Mind:
         return thought
 
     def _make_room(self, ai: dict) -> None:
-        """An Ollama piles up old pages until its model goes. So now and then it goes, while nobody else thinks."""
+        """An Ollama piles up old pages until its model goes. So it goes in between, while nobody else thinks."""
         if ai["kind"] != "ollama" or self.over.is_set():
             return
         voice, people = self._voice(ai), len(self.names) + 1  # and whoever tries it out in the setup
@@ -318,6 +318,8 @@ class Mind:
         if call.voice is None:
             self._take_from_claude(call, said)
         if call.trouble:
+            if call.trouble.kind == "fault":
+                self.known.clear()  # look again if OpenClaw is there with all that belongs to it
             raise call.trouble
         if not call.complete:
             raise self._starting() if _not_ready(said) else Trouble("fault", _openclaw_says(said))
@@ -370,6 +372,8 @@ class Mind:
 
     @staticmethod
     def _too_slow(call: Call) -> Trouble:
+        if call.kind != "claude" and not call.taken:
+            return Trouble("gone", "OpenClaw is still busy with starting and didn't pass the question on.")
         name = "Claude Code" if call.kind == "claude" else call.question.model
         return Trouble("slow", f"{name} didn't come to an end in {PATIENCE[call.kind]} seconds.")
 
@@ -399,7 +403,7 @@ class Mind:
                 self._write()
         until, needed = time.monotonic() + 20, {who, self._nobody()}
         while not needed <= self.known:
-            answer = self._get("/v1/models")
+            answer = self._get("/v1/models") if self._is_ready() else None
             if answer is None:
                 raise self._starting()
             self.known = {str(row.get("id", "")).removeprefix("openclaw/") for row in answer.get("data") or []}
@@ -425,7 +429,8 @@ class Mind:
             link.close()
 
     def _is_ready(self) -> bool:
-        return self._get("/v1/models") is not None
+        """Our plugin answers this one, and it is the last to come. Without it no question gets through whole."""
+        return self._get("/only-their-words") is not None
 
     def _starting(self) -> Trouble:
         words = "OpenClaw is still starting. The very first time it has to be fetched, the terminal shows how far it is."
