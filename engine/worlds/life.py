@@ -834,7 +834,7 @@ class Life:
                 return
         wait = MINUTE  # it may have been their page, so that somebody else tries next
         if kind == "busy":
-            wait = min(max(20 * 1000, (again_at or 0) - int(self.real())), HELD_MOST)
+            wait = int(min(max(20 * 1000, (again_at or 0) - int(self.real())), HELD_MOST))  # speak.ms() isn't whole
         self._give_up(look, why, pressing=kind in ("busy", "slow"), wait=wait)
 
     def _hold(self, why, kind, words, again_at):
@@ -844,7 +844,7 @@ class Life:
             tries = self.held["tries"] + 1 if self.held else 1
             wait = min(HELD_MOST, HELD_FIRST * 2 ** min(tries - 1, 8))
             now = int(self.real())
-            until = max(again_at, now + 5000) if again_at else now + wait
+            until = max(again_at, now + 5000) if again_at and again_at > now else now + wait  # over already is no time
             self.held = {"why": why, "kind": kind, "words": words, "until": until, "tries": tries}
             self.probe = None
             if self.frozen is None:

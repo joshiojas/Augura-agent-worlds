@@ -26,9 +26,10 @@ class WrongLedger(Exception):
 
 
 def no_room(error):
-    """Did this go wrong because the disk is full?"""
+    """Did this go wrong because the disk is full? For its -shm file SQLite only speaks of an I/O error."""
     error = error.__cause__ or error
-    return getattr(error, "sqlite_errorcode", 0) == sqlite3.SQLITE_FULL or getattr(error, "errno", 0) == errno.ENOSPC
+    full = (sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR_SHMSIZE)
+    return getattr(error, "sqlite_errorcode", 0) in full or getattr(error, "errno", 0) == errno.ENOSPC
 
 
 class Store:

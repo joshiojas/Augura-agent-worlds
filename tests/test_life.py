@@ -647,6 +647,31 @@ class Troubles(Room):
             self.life._open_rooms()
         self.assertEqual(opened, ["lena"])
 
+    def test_a_time_that_is_over_already_is_no_time(self):
+        for clock in ("now", "story"):
+            with self.subTest(clock):
+                self.begin(clock=clock, name=clock + ".db")
+                self.quiet()
+                self.change("UPDATE person SET next_look=? WHERE id='ida'", self.life.t())
+                tries = []
+
+                def think(*asked, **more):
+                    tries.append(1)
+                    raise Trouble("gone", "Away.", self.clock() - 1000)
+
+                with patch.object(self.life.mind, "think", think):
+                    pretend.live(self.life, self.clock, HOUR)
+                self.assertIn(len(tries), range(15, 30))  # and not every five seconds
+
+    def test_a_time_that_is_no_whole_number_is_no_fault_of_ours(self):
+        for clock in ("now", "story"):
+            with self.subTest(clock):
+                self.begin(clock=clock, name=clock + ".db", mind=Script(Trouble("busy", "Too much.", 0)))
+                self.life.mind.answers[0].again_at = self.clock() + 45_000.5  # as speak.ms() gives it
+                self.life.look("ida")
+                self.assertEqual(self.one("SELECT failed FROM look")["failed"], "busy")
+                self.assertEqual(self.person("ida")["not_before"] - self.life.t(), 45_000)
+
     def test_a_busy_ai_is_left_alone_as_long_as_it_asks_for(self):
         self.begin()
         self.life.mind.answers = [Trouble("busy", "Too many.", self.clock() + 90 * 1000)]
