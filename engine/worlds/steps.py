@@ -20,6 +20,9 @@ from typing import Callable
 import unicodedata
 from zoneinfo import ZoneInfo
 
+from . import log, where
+from .store import no_room
+
 MOST_STEPS = 3  # in one answer
 MOST_OFFERED = 8  # shown at a time
 PRESSING = 84  # an offer of this weight can't wait
@@ -155,9 +158,17 @@ class Moment:
         self._be(activity, until, detail)
 
     def finish(self, cut=False):
-        """What they were doing is over, now. cut: before its time."""
+        """What they were doing is over, now, also when over() breaks. cut: before its time."""
         row = self.row()
-        ACTIVITIES[row["activity"]].over(self, row, json.loads(row["detail"]), cut)
+        self.db.execute("SAVEPOINT over")
+        try:
+            ACTIVITIES[row["activity"]].over(self, row, json.loads(row["detail"]), cut)
+        except Exception as error:
+            if no_room(error):  # that passes, and nobody loses their wages by it
+                raise
+            self.db.execute("ROLLBACK TO over")
+            log(f"The end of {row['activity']} of {self.who} went wrong: {where(error)}")
+        self.db.execute("RELEASE over")
         if self.row()["activity"] == row["activity"]:
             self._be("up", None, {})
 
@@ -224,7 +235,7 @@ class Step:
 @dataclass(frozen=True)
 class Wake:
     reason: str
-    words: str = ""  # said on the page, if the news alone doesn't explain it
+    words: str = ""  # for whoever reads the code. Nobody is told, so say with m.tell() what happened
     urgent: bool = False  # doesn't wait for the pace of the day
     sleepers: bool = False  # gets somebody out of bed
 

@@ -352,7 +352,8 @@ class Life:
             " id=?",
             (energy, m.now.t, m.now.t, m.now.t, who),
         )
-        db.execute("DELETE FROM wake WHERE who=?", (who,))
+        gone = max(before, m.now.t) + MINUTE  # what a module has them woken for later than that still comes
+        db.execute("DELETE FROM wake WHERE who=? AND due<=?", (who, gone))
         m.wake(who, "after_pause", 2 + 12 * n)
 
     # == The clock's lane ==
@@ -504,8 +505,11 @@ class Life:
         )
         wakes = [(one["due"], WAKES[one["reason"]]) for one in wakes if one["reason"] in WAKES]
         if not activity.alert:
-            up = activity.state == "asleep" and not (self.goes_on and row["garbled"])  # not twice for an AI that is away
-            wakes = [one for one in wakes if one[1].sleepers and up]
+            tried = 0  # what they got up for already, while their AI was away, doesn't get them up twice
+            if self.goes_on and row["garbled"]:
+                last = "SELECT coalesce((SELECT t FROM look WHERE who=? ORDER BY n DESC LIMIT 1),0)"
+                tried = db.execute(last, (row["id"],)).fetchone()[0]
+            wakes = [one for one in wakes if one[1].sleepers and activity.state == "asleep" and one[0] > tried]
         gap = self.pace.woken(now)
         found = [
             (max(due, row["not_before"], 0 if wake.urgent else row["looked"] + gap), not wake.urgent)
@@ -589,9 +593,10 @@ class Life:
             number = db.execute("SELECT coalesce(max(n),0)+1 FROM look WHERE who=?", (who,)).fetchone()[0]
             m = self.moment(db, who, f"{who}-{number:06d}")
             row = m.row()
-            if row["activity"] == "sleep":  # somebody got them out of bed. They go back to it by themselves
-                self._out_of_bed(m, row)
-            elif not ACTIVITIES[row["activity"]].alert:
+            activity = ACTIVITIES[row["activity"]]
+            if activity.state == "asleep" and not activity.alert:  # somebody got them out of bed, see due()
+                self._out_of_bed(m, row)  # They go back to it by themselves
+            elif not activity.alert:
                 return None
             wakes = db.execute("SELECT * FROM wake WHERE who=? AND due<=? ORDER BY due", (who, m.now.t)).fetchall()
             why = list(dict.fromkeys(one["reason"] for one in wakes)) or ["time"]
@@ -730,7 +735,7 @@ class Life:
         """came: what came of the slow part, if the step has one."""
         if step is None:
             raise No(f"There's no step called \"{steps.plain(str(body.get('op')), 30)}\".")
-        if not ACTIVITIES[m.row()["activity"]].alert:
+        if not came and not ACTIVITIES[m.row()["activity"]].alert:  # with came it's done out there already
             raise No("It was too late for that.")
         fields = steps.understand(m, step, body)
         return step.act(m, **fields, result=came[0]) if came else step.act(m, **fields)

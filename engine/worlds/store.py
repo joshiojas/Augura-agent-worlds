@@ -14,6 +14,7 @@ import re
 import shutil
 import sqlite3
 import threading
+import time
 
 SCHEMA = Path(__file__).with_name("schema.sql")
 VERSION = 1  # and it stays 1, and schema.sql as it is. What is new goes into GROWN, so an older program still opens it
@@ -65,12 +66,15 @@ class Store:
         self._readers, self._readers_lock, self._local = [], threading.Lock(), threading.local()
         self._writer = self._open()
         try:
-            self._writer.execute("PRAGMA journal_mode=WAL")
+            self._wal()
             self._writer.execute(f"PRAGMA synchronous={'FULL' if safe else 'OFF'}")
             self._prepare()
         except sqlite3.DatabaseError as wrong:
             self._writer.close()
             raise WrongLedger(f"{self.path} can't be read as a world: {wrong}.") from wrong
+        except WrongLedger:
+            self._writer.close()
+            raise
 
     def _open(self):
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None, check_same_thread=False)
@@ -78,13 +82,26 @@ class Store:
         db.execute("PRAGMA foreign_keys=ON")
         return db
 
+    def _wal(self):
+        """SQLite doesn't wait by itself here when another program is just making the same ledger."""
+        until = time.monotonic() + 10
+        while True:
+            try:
+                return self._writer.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorcode != sqlite3.SQLITE_BUSY or time.monotonic() > until:
+                    raise
+            time.sleep(0.01)
+
     def _prepare(self):
-        found = self._writer.execute("PRAGMA user_version").fetchone()[0]
-        if found != VERSION:
-            if found or self._writer.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
-                self._writer.close()
-                raise WrongLedger(f"{self.path} was written by another version of the program.")
-            self._writer.executescript(f"BEGIN; {SCHEMA.read_text()}; PRAGMA user_version={VERSION}; COMMIT;")
+        with self.write() as db:
+            found = db.execute("PRAGMA user_version").fetchone()[0]
+            if found != VERSION:
+                if found or db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone():
+                    raise WrongLedger(f"{self.path} was written by another version of the program.")
+                for statement in _statements(SCHEMA.read_text()):
+                    db.execute(statement)
+                db.execute(f"PRAGMA user_version={VERSION}")
         self._grow()
 
     def _grow(self):

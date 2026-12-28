@@ -134,8 +134,11 @@ def _offer_rest(m):
 
 
 def _rest(m, minutes):
-    if m.row()["activity"] == "work":  # they only have nothing to say, and don't mean to lose their wages
+    row = m.row()
+    if row["activity"] == "work":  # they only have nothing to say, and don't mean to lose their wages
         return "You went on with your work."
+    if row["until"] and ACTIVITIES[row["activity"]].state == "busy":  # nor what a module gives at the end
+        return "You went on with what you were doing."
     minutes = max(5, min(120, minutes))
     m.begin("rest", m.now.t + minutes * MINUTE)
     return f"You did nothing for {minutes} minutes."

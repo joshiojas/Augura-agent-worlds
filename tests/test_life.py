@@ -686,7 +686,7 @@ class Troubles(Room):
                 self.assertIn(len(tries), range(15, 30))  # and not every five seconds
 
     def test_a_time_that_is_no_whole_number_is_no_fault_of_ours(self):
-        for clock in ("now", "story"):
+        for clock in ("now", "story", "always"):
             with self.subTest(clock):
                 self.begin(clock=clock, name=clock + ".db", mind=Script(Trouble("busy", "Too much.", 0)))
                 self.life.mind.answers[0].again_at = self.clock() + 45_000.5  # as speak.ms() gives it

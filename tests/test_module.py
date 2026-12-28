@@ -67,6 +67,165 @@ class Modules(Room):
         self.assertEqual(self.rows("SELECT * FROM kitty_share"), [])
         self.audit()
 
+    # == What it adds, when something goes wrong ==
+
+    def test_a_note_gets_somebody_out_of_the_nap_of_a_module(self):
+        over = lambda m, row, detail, cut: ended.append(cut)
+        ended, nap = [], steps.Activity("nap", lambda *_: 5, over, lambda *_: "napping", "asleep", alert=False)
+        steps.add(nap)
+        self.begin()
+        self.quiet()
+        with self.life.store.write() as db:
+            self.life.moment(db, "ida").begin("nap", self.life.t() + 2 * HOUR * 1000)
+            self.life.moment(db).wake("ida", "note", 0, "a")
+        self.assertEqual(self.life.tick(), ["ida"])
+        self.life.look("ida")
+        self.assertEqual((ended, [row["why"] for row in self.rows("SELECT why FROM look")]), ([True], ["note"]))
+        self.assertEqual(self.life.tick(), [])  # or the clock would call her again and again, without a second between
+
+    def test_an_activity_that_breaks_at_its_end_is_over_all_the_same(self):
+        def over(m, row, detail, cut):
+            m.tell(m.who, "juggle", "You dropped a ball.")
+            raise KeyError("ball")
+
+        steps.add(steps.Activity("juggle", lambda *_: -5, over, lambda *_: "juggling", alert=False))
+        for how in ("its time is up", "the program was off"):
+            with self.subTest(how), redirect_stdout(io.StringIO()) as said:
+                self.begin(clock="now", name=how + ".db")
+                self.quiet()
+                with self.life.store.write() as db:
+                    self.life.moment(db, "ida").begin("juggle", self.life.t() + 60_000)
+                if how == "its time is up":
+                    self.turn(120)
+                else:
+                    self.life.stop()
+                    self.clock.turn(HOUR)
+                    self.again()
+                self.assertEqual((self.person("ida")["activity"], self.person("ida")["until"]), ("up", None))
+                self.assertEqual(self.rows("SELECT * FROM news WHERE kind='juggle'"), [])  # all of it or nothing
+                self.assertIn("The end of juggle of ida went wrong: KeyError in test_module.py", said.getvalue())
+
+    def test_what_was_done_out_there_before_a_crash_counts_also_when_they_fell_asleep(self):
+        sent, dead = [], [True]
+
+        def send(out):
+            sent.append(out.key)
+            if dead and dead.pop():
+                raise KeyboardInterrupt
+            return "Sent."
+
+        steps.add(steps.Step("letter", {}, lambda m: steps.Offer(""), lambda m, result: result, outside=send))
+        self.begin(clock="always")
+        self.quiet()
+        with self.assertRaises(KeyboardInterrupt):
+            self.does("ida", {"op": "letter"}, {"op": "remember", "about": "Bruno", "note": "He sings."})
+        self.clock.turn(48 * HOUR)
+        self.assertIn("ida", self.again().tick())
+        self.assertEqual(self.person("ida")["activity"], "sleep")  # worn out, after two days
+        self.life.look("ida")
+        self.assertEqual(sent, ["ida-000001-0"] * 2)
+        said = [(row["state"], row["said"]) for row in self.rows("SELECT * FROM step ORDER BY n")]
+        self.assertEqual(said, [("ok", "Sent."), ("no", "It was too late for that.")])
+
+    def test_what_a_module_has_somebody_woken_for_later_outlives_a_closed_lid(self):
+        steps.add(steps.Wake("alarm"))
+        for clock, gap in (("story", 600), ("now", 600), ("always", 600), ("now", -600), ("always", -600)):
+            with self.subTest(clock, gap=gap):
+                self.begin(clock=clock, name=f"{clock}{gap}.db")
+                self.quiet()
+                with self.life.store.write() as db:
+                    self.life.moment(db).wake("ida", "text", 5, "c1")
+                    self.life.moment(db).wake("ida", "alarm", 3 * HOUR)
+                self.clock.turn(gap)
+                self.life.tick()
+                there = {row["reason"] for row in self.rows("SELECT reason FROM wake WHERE who='ida'")}
+                self.assertIn("alarm", there)
+                if clock == "now":
+                    self.assertEqual(there, {"alarm", "after_pause"})
+
+    def test_a_bad_answer_before_bed_makes_nobody_deaf_to_a_note(self):
+        self.begin(clock="always", mind=Script(Trouble("refused", "No.")), at=MONDAY_NOON + 14 * HOUR * 1000)
+        self.quiet()
+        self.life.look("ida")
+        with self.life.store.write() as db:
+            places.lie_down(self.life.moment(db, "ida"))
+        self.turn(HOUR / 2)
+        with self.life.store.write() as db:
+            self.life.moment(db).wake("ida", "note", 1, "a")
+        pretend.live(self.life, self.clock, 60)
+        self.assertEqual(self.one("SELECT why FROM look WHERE state='done'")["why"], "note")
+
+    def test_who_is_woken_reads_what_was_told_and_not_the_words_of_the_wake(self):
+        steps.add(steps.Wake("alarm", "Your alarm rang."))
+        self.begin()
+        self.quiet()
+        with self.life.store.write() as db:
+            self.life.moment(db).tell("ida", "alarm", "It rang at your ear.")
+            self.life.moment(db).wake("ida", "alarm", 0)
+        self.life.look("ida")
+        user = self.life.mind.asked[-1]["user"]
+        self.assertEqual(("It rang at your ear." in user, "Your alarm rang." in user), (True, False))
+        self.assertIn("m.tell()", next(line for line in PAGE.splitlines() if "steps.add(Wake(" in line))
+
+    def busking(self, closes=True):
+        """A show that pays one coin for each five minutes, as the page says one should count them."""
+        ends = re.search(r"`(min\([^`]+)`", PAGE)
+        ends = ends[1] if ends else "m.now.t"
+
+        def over(m, row, detail, cut):
+            coins = int(eval(ends, {"m": m, "row": row, "min": min}) - row["since"]) // 300_000
+            lines = {"outside:show": -coins, f"purse:{m.who}": coins}
+            store.record(m.db, m.now, f"show-{m.who}-{row['since']}", "show", lines, "A show.")
+
+        def play(m):
+            m.begin("busk", m.now.t + 20 * 60_000)
+            return "You play."
+
+        steps.add(steps.Activity("busk", lambda world, row: -5, over, lambda *_: "playing"))
+        steps.add(steps.Step("busk", {}, lambda m: steps.Offer("play."), play, closes=closes))
+
+    def test_the_page_says_how_a_step_that_begins_an_activity_comes_last(self):
+        row = next(line for line in PAGE.splitlines() if "steps.add(Activity(" in line)
+        self.busking(closes="closes=True" in row)
+        self.begin()
+        self.quiet()
+        self.works("ida", {"op": "busk"}, {"op": "rest", "minutes": 10})
+        self.assertEqual(self.person("ida")["activity"], "busk")
+
+    def test_who_has_nothing_to_say_goes_on_with_what_a_module_let_them_begin(self):
+        self.busking()
+        steps.add(steps.Activity("dawdle", lambda world, row: -5, lambda *_: None, lambda *_: "dawdling"))
+        self.begin()
+        self.quiet()
+        before = self.purse("ida")
+        self.works("ida", {"op": "busk"})
+        self.turn(4 * 60)
+        self.works("ida", {"op": "rest", "minutes": 10})
+        self.assertEqual(self.person("ida")["activity"], "busk")
+        self.turn(17 * 60)
+        self.assertEqual(self.purse("ida"), before + 4)
+        with self.life.store.write() as db:
+            self.life.moment(db, "ida").begin("dawdle")
+        self.works("ida", {"op": "rest", "minutes": 10})  # without an end they would never sleep again
+        self.assertEqual(self.person("ida")["activity"], "rest")
+
+    def test_an_activity_that_ends_days_late_pays_no_more_as_the_page_counts(self):
+        self.busking()
+        self.begin(clock="always")
+        self.quiet()
+        self.works("ida", {"op": "busk"})
+        self.life.stop()
+        self.clock.turn(3 * 24 * HOUR)
+        self.again().tick()
+        self.assertEqual(self.one("SELECT coins FROM line WHERE account='outside:show'")["coins"], -4)
+
+    def test_the_page_names_every_module_whose_names_the_engine_uses(self):
+        with self.open().read() as db:
+            taken = "SELECT DISTINCT tbl_name FROM sqlite_schema WHERE type='index' AND name GLOB tbl_name || '_*'"
+            taken = {row[0] for row in db.execute(taken)}
+        named = re.search(r"don't\s+call a module (.*?)\.", PAGE, re.DOTALL)
+        self.assertEqual(set(re.findall(r"`(\w+)`", named[1])) if named else set(), taken)
+
     # == The ledger grows ==
 
     def test_each_text_runs_once_in_every_ledger_and_whole(self):
@@ -534,6 +693,7 @@ class Programs(Room):
         for name, text in files:
             (self.folder / name).write_text(text, encoding="utf-8")
         way = {**os.environ, "PYTHONPATH": str(ROOT / "engine"), "PYTHONDONTWRITEBYTECODE": "1"}
+        way |= {"PYTHONWARNINGS": "", "PYTHONDEVMODE": ""}  # or a shell that has them says more than the program does
         return subprocess.Popen(
             [sys.executable, "-c", code], cwd=self.folder, env=way, stdout=-1, stderr=-1, text=True, encoding="utf-8"
         )
@@ -574,6 +734,7 @@ class Programs(Room):
     def test_the_package_has_every_file_the_engine_reads(self):
         kinds = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]["worlds"]
         files = [one.name for one in (ROOT / "engine" / "worlds").iterdir() if one.is_file() and one.suffix != ".py"]
+        files = [name for name in files if not name.startswith(".")]  # what Finder and editors leave there
         self.assertIn("schema.sql", files)
         self.assertEqual([name for name in files if not any(fnmatch(name, kind) for kind in kinds)], [])
 

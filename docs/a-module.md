@@ -30,8 +30,8 @@ sys.exit(main(sys.argv[1:]))
 | --- | --- |
 | `steps.add(Step(...))` | Something people can do. `offer` says when it fits and how it's described, `act` does it and gives the sentence they are told |
 | `steps.add(Daily(...))` | Something that happens at an hour of the day |
-| `steps.add(Wake(...))` | A reason to look up |
-| `steps.add(Activity(...))` | Something that takes time. A step begins it with `m.begin(name, until)`, and without `until` it only ends when something else begins |
+| `steps.add(Wake(...))` | A reason to look up, for `m.wake()`. Nobody is told what it was, so say it with `m.tell()` |
+| `steps.add(Activity(...))` | Something that takes time. A step begins it with `m.begin(name, until)` and has `closes=True`, so that it's done last and only once in an answer. Without `until` it only ends when something else begins |
 | `@reads.part(...)` | Lines on the page a person reads. `order` is where, `rank` how much they matter when the page gets too long |
 | `@asks.ask(...)` | Something the watcher can do, with `POST /api/do`. The page has no button for it |
 | `store.tables(...)` | What it has to remember |
@@ -51,7 +51,8 @@ clock needs them.
    before it, and `act` gets what came of it as `result`. A step with `outside` is only done when it was offered. After a crash it runs again
    with the same `out.key`, or not at all with `twice=False`. The next world begins to count again, so put something of your own in front of
    the key before you give it to somebody out there.
-4. **Tables only grow.** Their names begin with the name of the module and an underscore, the engine never uses one. Each text you give to
+4. **Tables only grow.** Their names begin with the name of the module and an underscore. The engine has no such tables, only indexes, so don't
+   call a module `chat`, `event`, `line`, `look`, `memory`, `message` or `news`. Each text you give to
    `tables()` runs once in every ledger. Never change one that has run in somebody's world: put one more behind it, and only add, so that
    yesterday's module still runs. No `BEGIN` and no `COMMIT` in it, and no `REFERENCES` to `look`, `step`, `news`, `event`, `memory` or
    `wake`, because the engine deletes rows there.
@@ -115,7 +116,8 @@ except KeyboardInterrupt:
 - **A clock that waits for nobody.** With `clock="now"` or `"story"` the world stands still while nobody can think or the lid is closed, and
   at home that is what you want. With `"always"` time goes on. Whoever's AI is away waits alone, tries again after 1, 2, 4 and at most 30
   minutes, or when `again_at` says so, and misses what they miss. What was due during a night without power comes late, all of it at once. After
-  several days a daily event comes once, for the last of them.
+  several days a daily event comes once, for the last of them. An activity can end long after its `until` too, so if you pay by the hour,
+  count up to `min(m.now.t, row["until"])`.
 
 What stands on this page stays as it is until the notes of a release say otherwise. The rest of the engine can change with any version, so
 name an exact one.
