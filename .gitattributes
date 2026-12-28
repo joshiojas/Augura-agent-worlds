@@ -1,0 +1,8 @@
+# Windows' line ends break shell scripts, and a wrong byte breaks a digest
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.gif binary
+*.woff2 binary
+page/package-lock.json linguist-generated
