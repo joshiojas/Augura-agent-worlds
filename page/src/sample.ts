@@ -390,6 +390,18 @@ export const SETUP: Setup = {
     { id: 'openai', name: 'OpenAI', key_page: 'https://platform.openai.com/api-keys', has_key: false, models: [] },
     { id: 'gemini', name: 'Google Gemini', key_page: 'https://aistudio.google.com/apikey', has_key: false, models: [] },
     { id: 'openrouter', name: 'OpenRouter', key_page: 'https://openrouter.ai/keys', has_key: false, models: [] },
+    {
+      id: 'bedrock',
+      name: 'Amazon Bedrock',
+      key_page: 'https://console.aws.amazon.com/bedrock/home#/api-keys',
+      has_key: false,
+      models: [],
+      regions: [
+        { id: 'us-east-1', name: 'US East (N. Virginia)' },
+        { id: 'ap-south-1', name: 'Asia Pacific (Mumbai)' },
+      ],
+      region: 'us-east-1',
+    },
   ],
   claude: { state: 'off', command: '~/.augura-worlds/bin/worlds claude' },
   worlds: [

@@ -15,7 +15,7 @@ LIMITS = {
     "key": {"thoughts_a_day": 1000, "tokens_a_day": 3_000_000, "pace": "lively"},   # nobody should wake up to a bill
     "claude": {"thoughts_a_day": 400, "tokens_a_day": 1_500_000, "pace": "calm"},
 }
-START = {"ai": None, "limits": None, "trial": None, "pull": None, "unfinished": None, "models": {}}
+START = {"ai": None, "limits": None, "trial": None, "pull": None, "unfinished": None, "models": {}, "regions": {}}
 
 
 def in_container() -> bool:
@@ -25,6 +25,12 @@ def in_container() -> bool:
 def folder_of(env=os.environ) -> Path:
     """Where the engine keeps everything it writes."""
     return Path(env.get("AW_FOLDER") or ("/world" if in_container() else HERE / ".world"))
+
+
+def _hide(key: str) -> None:
+    """An access key of Amazon has two parts, and neither of them may be read anywhere."""
+    for part in (key, *key.split(":")):
+        hide(part)
 
 
 class Settings:
@@ -37,7 +43,7 @@ class Settings:
         self._kept = START | self._read("settings.json")
         self._keys = {str(name): str(key) for name, key in self._read("keys.json").items()}
         for key in self._keys.values():
-            hide(key)
+            _hide(key)
 
     def _read(self, name: str) -> dict:
         file = self.folder / name
@@ -102,7 +108,7 @@ class Settings:
     def keep_key(self, provider: str, key: str | None) -> None:
         """None forgets it."""
         if key:
-            hide(key)
+            _hide(key)
         with self._lock:
             new = {name: old for name, old in self._keys.items() if name != provider} | ({provider: key} if key else {})
             write_private(self.folder / "keys.json", json.dumps(new))

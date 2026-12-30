@@ -6,14 +6,15 @@ because some of them repeat a part of the key in it.
 import json
 import re
 import urllib.error
+from urllib.parse import urlsplit
 import urllib.request
 
-from . import VERSION
+from . import VERSION, bedrock
 
 SECONDS = 20
 SMALL = ("haiku", "nano", "lite", "mini", "luna", "flash")      # how companies call the small and cheap ones
 MOST_MODELS = 60                # they travel to the page with every change
-KEY = re.compile(r"[!-~]{8,500}")
+KEY, LONG = re.compile(r"[!-~]{8,500}"), re.compile(r"[!-~]{8,4000}")  # a short-term one of Amazon has about 1700
 # Models that make pictures, listen or only sort things can't play a person.
 NOT_PEOPLE = re.compile(
     r"image|audio|tts|transcrib|speech|realtime|live|embed|moderation|search|instruct|codex|"
@@ -30,14 +31,21 @@ class Trouble(Exception):
         self.words, self.bad_key = words, bad_key
 
 
-def tidy(key: object) -> str:
-    """What was pasted, without the spaces, quotes and line ends that come along."""
-    key = str(key).strip().strip("\"'").strip()
-    if not KEY.fullmatch(key):
+def tidy(key: object, company: dict | None = None, secret: object = None) -> str:
+    """What was pasted, without the spaces, quotes and line ends that come along. secret: the second part, which only
+    an access key of Amazon has."""
+    key, secret = (str(part or "").strip().strip("\"'").strip() for part in (key, secret))
+    amazon = (company or {}).get("speaks") == "bedrock"
+    if not (LONG if amazon else KEY).fullmatch(key):
         raise Trouble(
             "That doesn't look like a key. It is one long word without spaces, copy it once more.", bad_key=True
         )
-    return key
+    if not amazon:
+        return key
+    try:
+        return bedrock.tidy(key, secret)
+    except bedrock.Wrong as wrong:
+        raise Trouble(str(wrong), bad_key=True) from None
 
 
 def models(company: dict, key: str) -> list[dict]:
@@ -51,6 +59,13 @@ def models(company: dict, key: str) -> list[dict]:
         rows = [("", str(row.get("name", "")).removeprefix("models/"), row.get("displayName")) for row in found or []
                 if "generateContent" in (row.get("supportedGenerationMethods") or [])]
         rows = [row for row in reversed(rows) if row[1].startswith("gemini")]
+    elif speaks == "bedrock":
+        lists, path = company["lists"], "/inference-profiles?maxResults=1000&type=SYSTEM_DEFINED"
+        door = bedrock.headers(key, company["region"], "GET", urlsplit(lists).netloc, path)
+        found = _get(company | {"address": lists}, path, door).get("inferenceProfileSummaries")
+        rows = [(row.get("createdAt"), row.get("inferenceProfileId"), row.get("inferenceProfileName"))
+                for row in found or [] if ".anthropic.claude" in str(row.get("inferenceProfileId"))]
+        rows = [(when, id, str(name or id).replace("Anthropic ", "")) for when, id, name in rows]
     else:
         if "openrouter.ai" in address:  # its list is open to everybody, so it proves nothing about the key
             _get(company, "/v1/key", {"authorization": f"Bearer {key}"})
@@ -96,9 +111,12 @@ def _get(company: dict, path: str, headers: dict) -> dict:
     except urllib.error.HTTPError as error:
         status = error.code
         said = ""
-        if status == 400:                               # Google says 400 to a wrong key
+        if status in (400, 403):                        # Google says 400 to a wrong key
             said = error.read(4000).decode("utf-8", "replace").lower()
         error.close()
+        if company["speaks"] == "bedrock" and status in (400, 403):
+            words, bad = bedrock.trouble(said) or (f"{name} doesn't let this key see the list of models.", False)
+            raise Trouble(words, bad_key=bad) from None
         if status in (401, 403) or "api key not valid" in said or "api_key_invalid" in said:
             raise Trouble(
                 f"{name} says that this key isn't valid. Copy it once more, or make a new one.", bad_key=True

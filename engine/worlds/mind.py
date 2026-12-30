@@ -28,7 +28,7 @@ import uuid
 
 import yaml
 
-from . import log, speak
+from . import bedrock, log, speak
 from .brain import GATEWAY, METER, NOBODY, Brain
 from .meter import Call, Day, Meter, PORT
 from .speak import Question, Trouble, ms
@@ -456,12 +456,13 @@ class Mind:
 
     def _voice(self, ai: dict):
         """Kept, because a voice remembers what a model doesn't know."""
-        which = (ai["kind"], ai.get("provider") or self.settings.ollama)
+        region = self.settings.get("regions").get(ai.get("provider"))
+        which = (ai["kind"], ai.get("provider") or self.settings.ollama, region)
         if which not in self.voices:
             self.voices[which] = (
                 speak.Ollama(self.settings.ollama, self.old)
                 if ai["kind"] == "ollama"
-                else speak.voice(self.companies[ai["provider"]])
+                else speak.voice(bedrock.at(self.companies[ai["provider"]], region))
             )
         return self.voices[which]
 

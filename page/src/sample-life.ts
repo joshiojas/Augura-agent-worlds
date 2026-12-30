@@ -304,7 +304,9 @@ export function sample(kind: string): Source {
           { id: 'big-one', name: 'The big one' },
         ]
         setup({
-          providers: now.providers.map((one) => (one.id === what.provider ? { ...one, has_key: true, models } : one)),
+          providers: now.providers.map((one) =>
+            one.id === what.provider ? { ...one, has_key: true, models, region: what.region ?? one.region } : one,
+          ),
         })
         if (what.model)
           void trial({
