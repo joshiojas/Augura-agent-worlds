@@ -152,6 +152,9 @@ class Mind:
     def rest(self, on: bool = True) -> None:
         """The world was stopped, or goes on. A local model leaves the memory of the computer for so long."""
         self.resting = on
+        with self.lock:
+            if self.held and not on:                    # the watcher has put it right and doesn't want to wait
+                self.held.again_at = ms()
         if on and not self.line.thinking:
             threading.Thread(target=self._let_go, name="let-go", daemon=True).start()
 

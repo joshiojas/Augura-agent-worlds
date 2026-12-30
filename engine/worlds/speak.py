@@ -417,12 +417,16 @@ class Bedrock(Anthropic):
             return Trouble("gone", f"{words} Then try again with the same one.", ms(5 * 60))
         if no.status == 429 and "per day" in no.low:
             words = "Your AWS account has used up its Bedrock tokens for a day. New accounts often begin with none."
-            return Trouble("busy", f"{words} Ask for more in the AWS console, under Service Quotas.", ms(60 * 60))
+            return Trouble("busy", f"{words} Ask for more in the AWS console, under Service Quotas.", ms(5 * 60))
+        if "explicit deny" in no.low:                   # no policy helps against that
+            words = f"A rule of your AWS account forbids {model}. Pick another model in the setup, best one without"
+            return Trouble("sign_in", f"{words} Global in its name, or ask whoever looks after the account.")
         if known := bedrock.trouble(no.low):
             return Trouble("sign_in", known[0])
         if "not authorized to perform" in no.low:
             words = f"This key may not use {model} in your AWS account."
-            return Trouble("sign_in", f"{words} Give its user the policy AmazonBedrockLimitedAccess, and try again.")
+            words += " Give its user the policy AmazonBedrockLimitedAccess, or pick another model in the setup."
+            return Trouble("sign_in", words)
         if "model identifier" in no.low:
             return Trouble("sign_in", f"{self.name} has no {model} in this region. Pick another model in the setup.")
         return super().trouble(no, model)

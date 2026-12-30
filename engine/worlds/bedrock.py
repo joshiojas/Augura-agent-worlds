@@ -26,7 +26,8 @@ NOES = (
     ),
     (
         ("token has expired", "token included in the request is expired"),
-        "This key for Amazon Bedrock has run out. A short-term one lasts twelve hours at the most. Put in a new one.",
+        "This key for Amazon Bedrock has run out. A short-term one lasts twelve hours at the most. Put in a new one, "
+        "best a long-term one.",
         True,
     ),
     (                                       # the same words for a wrong key and for a region that is switched off

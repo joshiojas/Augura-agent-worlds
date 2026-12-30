@@ -26,10 +26,11 @@ NOT_PEOPLE = re.compile(
 
 
 class Trouble(Exception):
-    """str() can be shown. bad_key: the company knows for sure that this key is no good."""
-    def __init__(self, words: str, bad_key: bool = False):
+    """str() can be shown. bad_key: the company knows for sure that this key is no good. no_list: the key may be good,
+    but it may not see the list."""
+    def __init__(self, words: str, bad_key: bool = False, no_list: bool = False):
         super().__init__(words)
-        self.words, self.bad_key = words, bad_key
+        self.words, self.bad_key, self.no_list = words, bad_key, no_list
 
 
 def tidy(key: object, company: dict | None = None, secret: object = None) -> str:
@@ -122,10 +123,12 @@ def _get(company: dict, path: str, headers: dict) -> dict:
                 pass
         error.close()
         if company["speaks"] == "bedrock" and status in (400, 403):
-            words, bad = bedrock.trouble(said) or (
+            if known := bedrock.trouble(said):
+                raise Trouble(*known) from None
+            raise Trouble(
                 f"{name} doesn't let this key see the list of models. Allow it bedrock:ListInferenceProfiles in AWS, "
-                "or go on with the model below.", False)
-            raise Trouble(words, bad_key=bad) from None
+                "or go on with the model that is chosen here.", no_list=True
+            ) from None
         if status in (401, 403) or "api key not valid" in said or "api_key_invalid" in said:
             raise Trouble(
                 f"{name} says that this key isn't valid. Copy it once more, or make a new one.", bad_key=True

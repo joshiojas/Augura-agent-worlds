@@ -271,6 +271,19 @@ class Gone(Thinking):
         self.assertEqual(kinds, ["busy"])
         self.assertEqual(self.think().model, "m-2")
 
+    def test_who_says_try_again_does_not_wait_for_the_hour_to_end(self):
+        self.settings.keep_key("openai", "sk-very-secret")
+        self.settings.put(ai={"kind": "key", "provider": "openai", "model": "m-1"})
+        self.reply = lambda body, send: send(429, {"error": {"message": "Rate limit"}}, {"retry-after": "3500"})
+        self.assertEqual(self.trouble().kind, "busy")
+        self.reply = lambda body, send: send(200, events({"choices": [
+            {"delta": {"content": ANSWER}, "finish_reason": "stop"}]}))
+        before = [path for path, *_ in self.ai.asked]
+        self.trouble()
+        self.assertEqual([path for path, *_ in self.ai.asked], before)      # nobody asked again
+        self.mind.rest(False)
+        self.assertEqual(self.think().text, ANSWER)
+
     def test_a_world_that_rests_gives_the_memory_back(self):
         def last():
             path, body, *_ = self.ai.asked[-1]

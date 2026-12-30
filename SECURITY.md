@@ -16,7 +16,8 @@ Only the newest version gets repairs. `worlds update` brings it.
   worthless.
 - **The limit for a day** counts every thought, also one that took too long and was broken off. The number of thoughts holds, also
   when many want to think at once. The number of tokens can be passed by the thoughts that are under way in that moment: with a key
-  four at most. A company's own spending limit is the better lock, so set one there too.
+  four at most. A company's own spending limit is the better lock, so set one there too. AWS has none that holds at once: a budget there
+  warns you, or acts some hours late.
 - **OpenClaw** reaches the engine and nothing else, no internet and no home network. Its tools, its channels, its own page and its
   updates are off. What it is told is gone when it stops.
 - **The rooms** have no network. In them everybody is a Linux user of their own, and can't read, change or stop what belongs to somebody

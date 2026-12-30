@@ -257,8 +257,8 @@ function Models({ provider, setup }: { provider: Provider; setup: Setup }) {
       )}
       {region && (
         <p className="quiet">
-          Your key is used in {region}. For another region forget it and put it in again. A short-term key only works
-          where it was made.
+          Your key is used in {region}. For another region or a new key, forget this one first. A model with Global in
+          its name may think in any region of the world. The others stay in the part of the world that their name says.
         </p>
       )}
       {provider.words && !answer && <p className="said-bad">{provider.words}</p>}
@@ -351,7 +351,8 @@ function Key({
                 ))}
               </select>
               <small>
-                It has to be switched on in your AWS account. A short-term key only works in the one where you made it.
+                It has to be switched on in your AWS account. A short-term key only works in the one where you made it,
+                and for twelve hours at the most. For a world that goes on take a long-term one.
               </small>
             </label>
           )}
@@ -385,8 +386,8 @@ function Key({
             <p className="quiet" id="key-words">
               <Out to={provider.key_page}>Get an API key from {provider.name}</Out>. An access key ID of AWS that begins
               with AKIA works too, and then a second field opens. Best is one that may use nothing but Bedrock, with the
-              AWS policy AmazonBedrockLimitedAccess. AWS doesn't stop at a limit by itself, so set up a budget there that
-              warns you. The key stays on this computer, in one file only the program reads. Only Amazon ever hears from
+              AWS policy AmazonBedrockLimitedAccess. AWS doesn't stop at a limit by itself, so set up a budget there for
+              the whole account that warns you. The key stays on this computer, in one file only the program reads. Only Amazon ever hears from
               it.
             </p>
           ) : (

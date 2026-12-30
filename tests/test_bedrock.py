@@ -200,6 +200,7 @@ class Listing(Stand):
             ("Signature expired: 20261230T1 is now earlier than 20261230T2", "clock", False),
             (f"User: arn:aws:iam::1:user/x is not authorized to perform: bedrock:ListInferenceProfiles {ID}",
              "see the list", False),
+            ("Access denied", "that is chosen here", False),
         ):
             company, _ = self.serve(lambda path, body, head, send, said=said: send(403, {"Message": said}))
             with self.subTest(said=said), self.assertRaises(companies.Trouble) as caught:
@@ -207,6 +208,7 @@ class Listing(Stand):
             self.assertIn(words, caught.exception.words)
             self.assertNotIn(ID, caught.exception.words)
             self.assertEqual(caught.exception.bad_key, bad)
+            self.assertEqual(caught.exception.no_list, "let this key see" in caught.exception.words)
 
 
 class Thinking(Stand):
@@ -237,6 +239,8 @@ class Thinking(Stand):
             (401, "The security token included in the request is invalid.", "doesn't take this key"),
             (403, "User: x is not authorized to perform: bedrock:InvokeModel on resource: y", "may not use"),
             (403, "User: arn:aws:iam::1:user/billing is not authorized to perform: bedrock:InvokeModel", "may not use"),
+            (403, "User: x is not authorized to perform: bedrock:InvokeModel on resource: y with an explicit deny in a "
+                  "service control policy", "without Global"),
             (403, "Your AWS Marketplace subscription for this model is still being processed.", "15 minutes", "gone"),
             (429, "Too many tokens per day, please wait before trying again.", "Service Quotas", "busy"),
             (429, "Too many requests, please wait before trying again.", "too many questions", "busy"),
@@ -289,7 +293,7 @@ class Choosing(Case):
         self.assertFalse(self.use(key=ID, secret=7)[1][0])
 
     def test_a_key_that_may_think_but_not_see_the_list(self):
-        no = companies.Trouble("It doesn't let this key see the list.")
+        no = companies.Trouble("It doesn't let this key see the list.", no_list=True)
         _, (good, words) = self.use(no, key=ID, secret=SECRET, region="ap-south-1")
         self.assertTrue(good)
         self.assertIn("nobody checked it yet", words)
@@ -299,6 +303,14 @@ class Choosing(Case):
         self.assertNotIn("words", self.row())
         self.assertEqual((self.setup.settings.key("bedrock"), self.row()["region"]), (PAIR, "ap-south-1"))
         self.assertFalse(self.use(companies.Trouble("no", bad_key=True), model=AMAZON["suggested"])[1][0])
+
+    def test_nobody_is_moved_to_an_ai_that_is_known_not_to_answer(self):
+        self.do(do="use_ollama", model="gemma4:12b")
+        self.tried()
+        gone = companies.Trouble("It can't be reached. Is the internet there?")
+        self.assertTrue(self.use(gone, key=WORD)[1][0])         # kept, and nobody checked it
+        self.assertEqual(self.use(gone, model=AMAZON["suggested"])[1], (False, gone.words))
+        self.assertEqual(self.setup.settings.ai["kind"], "ollama")
 
     def test_after_a_restart_both_halves_are_still_covered(self):
         with mock.patch.object(worlds, "_hidden", set()):

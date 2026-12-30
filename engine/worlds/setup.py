@@ -383,7 +383,7 @@ class Setup:
                 try:
                     found = companies.models(company, fresh or self.settings.key(provider))
                 except companies.Trouble as trouble:
-                    if trouble.bad_key or not (fresh or model):
+                    if trouble.bad_key or not (fresh or model and trouble.no_list):
                         raise
                     found = []                                  # the trial will show if it's good
                     if fresh:
