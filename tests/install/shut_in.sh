@@ -43,6 +43,7 @@ yes_or_no no "openclaw finds a name of the internet" docker exec "$name-openclaw
   "require('dns').lookup('github.com', wrong => process.exit(wrong ? 1 : 0))"
 yes_or_no no "openclaw sees the keys" docker exec "$name-openclaw-1" ls /world
 # Docker Desktop puts tunnels that are switched off into every container. Only one that is on is a network
+# shellcheck disable=SC2016
 yes_or_no no "the rooms have a network" docker exec "$name-rooms-1" sh -c \
   'for one in /sys/class/net/*; do [ "${one##*/}" = lo ] || [ $(($(cat "$one/flags") & 1)) = 0 ] || exit 0; done; exit 1'
 for program in world openclaw rooms; do
