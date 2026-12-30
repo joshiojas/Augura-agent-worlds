@@ -11,8 +11,11 @@ import hmac
 import re
 import time
 
+KINDS = ("AKIA", "ASIA", "ABSK", "bedrock-api-key-")             # how a key of AWS begins
 PAIR = re.compile(r"(AKIA[A-Z0-9]{12,124}):([A-Za-z0-9/+=]{30,128})")
 HOME = re.compile(rb"X-Amz-Credential=[^&]*?%2F\d{8}%2F([a-z0-9-]+)%2F")
+# These are still on Amazon's list, but there they only know an older way to be asked than ours.
+OLD = re.compile(r"claude-(?:3|instant|v2|sonnet-4|opus-4(?!-[78]))")
 
 # What Amazon says, and what it means: (signs of it, words for the watcher, is it the key?). The first one counts.
 NOES = (
@@ -22,14 +25,19 @@ NOES = (
         False,
     ),
     (
-        ("token has expired", "key has expired", "in the request is expired"),
+        ("token has expired", "token included in the request is expired"),
         "This key for Amazon Bedrock has run out. A short-term one lasts twelve hours at the most. Put in a new one.",
         True,
     ),
+    (                                       # the same words for a wrong key and for a region that is switched off
+        ("token included in the request is invalid",),
+        "Amazon Bedrock doesn't take this key in this region. Copy both parts once more. If they are right, the region "
+        "isn't switched on in your AWS account: choose US East (N. Virginia), which always is.",
+        True,
+    ),
     (
-        ("api key is valid", "api key format", "in the api key", "security token", "signature we calculated"),
-        "Amazon Bedrock doesn't take this key. A Bedrock API key begins with ABSK or bedrock-api-key-, an access key ID "
-        "with AKIA. Copy it once more, or make a new one. Some keys only work in the region where they were made.",
+        ("api key is valid", "api key format", "in the api key", "signature we calculated"),
+        "Amazon Bedrock doesn't take this key. Copy it once more, or make a new one.",
         True,
     ),
     (
@@ -39,8 +47,14 @@ NOES = (
         False,
     ),
     (
-        ("payment",),
+        ("payment_instrument", "payment instrument"),
         "Amazon has no valid way to be paid for this AWS account. Put that right in the AWS console, and try again.",
+        False,
+    ),
+    (
+        ("aws-marketplace:",),
+        "This key may not switch on Claude in your AWS account. Give its user the AWS policy "
+        "AmazonBedrockLimitedAccess, and try again some minutes later.",
         False,
     ),
 )
@@ -57,8 +71,13 @@ def tidy(key: str, secret: str = "") -> str:
             "An access key that begins with ASIA only works for some hours and has a third part. Take one that begins "
             "with AKIA, or a Bedrock API key."
         )
-    if not key.startswith("AKIA"):
+    if key.startswith(("ABSK", "bedrock-api-key-")):
         return key
+    if not key.startswith("AKIA"):          # it could be a secret alone, and that one must not go anywhere
+        raise Wrong(
+            "That isn't a key for Amazon Bedrock. An API key begins with ABSK or bedrock-api-key-. An access key ID "
+            "begins with AKIA, and its secret comes after it, in a field of its own."
+        )
     whole = key if ":" in key else f"{key}:{secret}"
     if whole.endswith(":"):
         raise Wrong("An access key has two parts. Put in the secret access key as well.")

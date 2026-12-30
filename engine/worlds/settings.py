@@ -40,6 +40,7 @@ class Settings:
         self.folder, self.ollama = Path(folder), ollama
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._lock, self._listeners = threading.RLock(), []
+        self._sweep()
         self._kept = START | self._read("settings.json")
         self._keys = {str(name): str(key) for name, key in self._read("keys.json").items()}
         for key in self._keys.values():
@@ -114,9 +115,17 @@ class Settings:
             write_private(self.folder / "keys.json", json.dumps(new))
             self._keys = new
             if not key:                                 # one that was put aside can hold it too
-                for old in self.folder.glob("keys.json.broken-*"):
-                    old.unlink(missing_ok=True)
+                self._sweep("keys.json.broken-*")
         self._tell()
+
+    def _sweep(self, *more: str) -> None:
+        """Whoever is killed while a key is written leaves half of the work behind, with the key in it."""
+        for pattern in (".keys.json.*", *more):
+            for old in self.folder.glob(pattern):
+                try:
+                    old.unlink(missing_ok=True)
+                except OSError:
+                    log(f"{old.name} can't be deleted, and there may be a key in it")
 
     def _tell(self) -> None:
         for function in list(self._listeners):

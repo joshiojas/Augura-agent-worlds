@@ -114,7 +114,9 @@ Anthropic's own page. We never see your sign-in and have no button for it. Anthr
   telemetry, and we get nothing.
 - **There is a limit for each day**, in thoughts and, if you like, in tokens. When it is reached everybody rests until tomorrow. Ollama, a
   key and Claude Code each have a limit of their own and are counted apart. Set a hard limit at the AI company as well, it is the only
-  one that can't be wrong. AWS has none of that kind, only budgets that warn you.
+  one that can't be wrong. AWS has none that holds at once. A budget there warns you, and with [a budget
+  action](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html) it can also take Bedrock away from the key,
+  some hours late.
 - **What the walls hold.** The page can be opened from your own computer only. Whoever writes notes or uses a computer has a room. The rooms
   have no network, and each person is a separate user in there. The AI's own tools are switched off. These are containers and not separate
   computers: [what that means](SECURITY.md).

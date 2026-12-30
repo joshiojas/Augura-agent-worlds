@@ -255,7 +255,12 @@ function Models({ provider, setup }: { provider: Provider; setup: Setup }) {
       ) : (
         <p className="quiet">Getting the list of models...</p>
       )}
-      {region && <p className="quiet">Your key is used in {region}. For another region forget it and put it in again.</p>}
+      {region && (
+        <p className="quiet">
+          Your key is used in {region}. For another region forget it and put it in again. A short-term key only works
+          where it was made.
+        </p>
+      )}
       {provider.words && !answer && <p className="said-bad">{provider.words}</p>}
       <div className="buttons">
         <button
@@ -345,7 +350,9 @@ function Key({
                   </option>
                 ))}
               </select>
-              <small>The one where you made the key. The console of AWS shows it at the top.</small>
+              <small>
+                It has to be switched on in your AWS account. A short-term key only works in the one where you made it.
+              </small>
             </label>
           )}
           <label className="field">
@@ -377,9 +384,10 @@ function Key({
           {regions ? (
             <p className="quiet" id="key-words">
               <Out to={provider.key_page}>Get an API key from {provider.name}</Out>. An access key ID of AWS that begins
-              with AKIA works too, and then a second field opens. Best is one that may use nothing but Bedrock. AWS
-              doesn't stop at a limit by itself, so set up a budget there that warns you. The key stays on this
-              computer, in one file only the program reads. Only Amazon ever hears from it.
+              with AKIA works too, and then a second field opens. Best is one that may use nothing but Bedrock, with the
+              AWS policy AmazonBedrockLimitedAccess. AWS doesn't stop at a limit by itself, so set up a budget there that
+              warns you. The key stays on this computer, in one file only the program reads. Only Amazon ever hears from
+              it.
             </p>
           ) : (
             <p className="quiet" id="key-words">

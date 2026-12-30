@@ -412,9 +412,18 @@ class Bedrock(Anthropic):
         )
 
     def trouble(self, no, model):
+        if "still being processed" in no.low:           # the very first question to a model signs a contract for it
+            words = "Amazon is still setting up this model for your AWS account. That takes up to 15 minutes, once."
+            return Trouble("gone", f"{words} Then try again with the same one.", ms(5 * 60))
+        if no.status == 429 and "per day" in no.low:
+            words = "Your AWS account has used up its Bedrock tokens for a day. New accounts often begin with none."
+            return Trouble("busy", f"{words} Ask for more in the AWS console, under Service Quotas.", ms(60 * 60))
         if known := bedrock.trouble(no.low):
             return Trouble("sign_in", known[0])
-        if "model identifier" in no.low or "on-demand throughput" in no.low:
+        if "not authorized to perform" in no.low:
+            words = f"This key may not use {model} in your AWS account."
+            return Trouble("sign_in", f"{words} Give its user the policy AmazonBedrockLimitedAccess, and try again.")
+        if "model identifier" in no.low:
             return Trouble("sign_in", f"{self.name} has no {model} in this region. Pick another model in the setup.")
         return super().trouble(no, model)
 

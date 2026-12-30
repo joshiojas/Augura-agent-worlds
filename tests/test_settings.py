@@ -35,6 +35,17 @@ class TheSettings(unittest.TestCase):
         for file in self.folder.iterdir():
             self.assertNotIn("sk-", file.read_text(), file.name)
 
+    def test_half_written_keys_do_not_stay(self):
+        """Killed in the middle of writing: the new file is there, and the old one isn't replaced yet."""
+        half = self.folder / ".keys.json.0a1b2c3d"
+        settings = Settings(self.folder)
+        half.write_text('{"bedrock": "sk-half-written"}')
+        Settings(self.folder)
+        self.assertFalse(half.exists())
+        half.write_text('{"bedrock": "sk-half-written"}')
+        settings.keep_key("bedrock", None)
+        self.assertFalse(half.exists())
+
     def test_the_log_is_one_plain_line(self):
         with contextlib.redirect_stdout(io.StringIO()) as said:
             worlds.log("chai\n2026 a second line\x1b]0;title\x07\x1b[2J\u202eback\u2028\x9b1m अच्छा")

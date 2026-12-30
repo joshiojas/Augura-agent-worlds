@@ -157,6 +157,31 @@ describe('the setup', () => {
     await waitFor(() => expect(asked).toHaveLength(2))
     expect(asked[1]).toEqual({ do: 'use_key', provider: 'bedrock', key: 'ABSKsomething', region: 'ap-south-1' })
   })
+  it('begins with the region of the last key, hides the secret and forgets what was typed', async () => {
+    const at = (has_key: boolean) => (state: State) => ({
+      ...state,
+      setup: {
+        ...state.setup,
+        providers: state.setup.providers.map((one) =>
+          one.id === 'bedrock' ? { ...one, region: 'ap-south-1', has_key, models: [{ id: 'm', name: 'M' }] } : one,
+        ),
+      },
+    })
+    const { asked, set, state } = fake('setup', at(false))
+    render(<App />)
+    fireEvent.click(screen.getByRole('radio', { name: /A key from an AI company/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Amazon Bedrock/ }))
+    expect(field(/Which region/).value).toBe('ap-south-1')
+    type(/Your key from/, 'AKIAIOSFODNN7EXAMPLE')
+    type(/secret access key/, 'very/secret+half')
+    expect(field(/Your key from/).type).toBe('password')
+    expect(field(/secret access key/).type).toBe('password')
+    press('Check the key')
+    await waitFor(() => expect(asked[0]).toMatchObject({ region: 'ap-south-1' }))
+    await waitFor(() => expect(field(/Your key from/).value).toBe(''))
+    set({ state: at(true)(state()) })
+    expect(screen.getByText(/Your key is used in Asia Pacific \(Mumbai\)/)).toBeTruthy()
+  })
   it('says what to do when Ollama is not there', () => {
     fake('setup-missing')
     render(<App />)

@@ -3,6 +3,7 @@
 A key goes into one header of one call to its own company. What a company answers is never passed on word for word,
 because some of them repeat a part of the key in it.
 """
+import http.client
 import json
 import re
 import urllib.error
@@ -36,6 +37,8 @@ def tidy(key: object, company: dict | None = None, secret: object = None) -> str
     an access key of Amazon has."""
     key, secret = (str(part or "").strip().strip("\"'").strip() for part in (key, secret))
     amazon = (company or {}).get("speaks") == "bedrock"
+    if not amazon and key.startswith(bedrock.KINDS):
+        raise Trouble("This is a key of AWS. Choose Amazon Bedrock for it.", bad_key=True)
     if not (LONG if amazon else KEY).fullmatch(key):
         raise Trouble(
             "That doesn't look like a key. It is one long word without spaces, copy it once more.", bad_key=True
@@ -64,7 +67,8 @@ def models(company: dict, key: str) -> list[dict]:
         door = bedrock.headers(key, company["region"], "GET", urlsplit(lists).netloc, path)
         found = _get(company | {"address": lists}, path, door).get("inferenceProfileSummaries")
         rows = [(row.get("createdAt"), row.get("inferenceProfileId"), row.get("inferenceProfileName"))
-                for row in found or [] if ".anthropic.claude" in str(row.get("inferenceProfileId"))]
+                for row in found or [] if ".anthropic.claude" in str(row.get("inferenceProfileId"))
+                and not bedrock.OLD.search(row["inferenceProfileId"])]
         rows = [(when, id, str(name or id).replace("Anthropic ", "")) for when, id, name in rows]
     else:
         if "openrouter.ai" in address:  # its list is open to everybody, so it proves nothing about the key
@@ -112,10 +116,15 @@ def _get(company: dict, path: str, headers: dict) -> dict:
         status = error.code
         said = ""
         if status in (400, 403):                        # Google says 400 to a wrong key
-            said = error.read(4000).decode("utf-8", "replace").lower()
+            try:
+                said = error.read(4000).decode("utf-8", "replace").lower()
+            except (OSError, http.client.HTTPException):    # it broke off, and the number alone has to do
+                pass
         error.close()
         if company["speaks"] == "bedrock" and status in (400, 403):
-            words, bad = bedrock.trouble(said) or (f"{name} doesn't let this key see the list of models.", False)
+            words, bad = bedrock.trouble(said) or (
+                f"{name} doesn't let this key see the list of models. Allow it bedrock:ListInferenceProfiles in AWS, "
+                "or go on with the model below.", False)
             raise Trouble(words, bad_key=bad) from None
         if status in (401, 403) or "api key not valid" in said or "api_key_invalid" in said:
             raise Trouble(
