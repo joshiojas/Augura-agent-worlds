@@ -19,6 +19,8 @@ For people who change the engine. [How it works](how-it-works.md) comes first.
 | `brain.py` | Writes OpenClaw's settings: one agent for each person |
 | `meter.py` | The small server OpenClaw calls instead of the AI. Holds the key, counts, forces the shape |
 | `setup.py` | Which AI, does it work, how fast is it, which local model fits |
+| `maker.py` | Making a world by talking: the talk, one question to the AI after the other, undo, keeping it. Goes on after a restart where it was |
+| `draft.py` | What the AI is asked for a new world, and how its answers become a world that fits. The AI fills small forms, and the ids, the hours and the prices come from here |
 | `settings.py` | What was chosen in the setup and the keys, in two files only the engine can read. `settings.changed(function)` tells about changes |
 | `ollama.py`, `companies.py` | Looking for Ollama and getting a model through a line that breaks. Asking an AI company if a key is good |
 | `copies.py` | The daily copy of the ledger and the rooms, and the one that stays when somebody starts over |
@@ -136,7 +138,8 @@ my-world compose`.
 | `AW_DEBUG` | `1` prints where in the program an error happened, line by line |
 
 In `/world`: `ledger.db`, `settings.json`, `keys.json`, `sessions.json`, `today.json`, `door/` (links nobody has used yet), `openclaw.secret`,
-`copies/<date>/` (the last seven days), `old/<date>/` (worlds that ended). Settings or keys that can't be read are put aside with `.broken`
+`copies/<date>/` (the last seven days), `old/<date>/` (worlds that ended), `making.json` (the talk about a new world), `worlds/<id>/` (the
+worlds that came out of such talks, each with the `draft.json` it can be changed from). Settings or keys that can't be read are put aside with `.broken`
 in the name. A key that is deleted on the page is deleted from such a file too.
 
 Every night at 04:00 of the world, looks, steps, news and events older than two weeks leave the ledger, so that it doesn't grow for ever. The

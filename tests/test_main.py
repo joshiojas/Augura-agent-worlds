@@ -38,6 +38,9 @@ class Mind:
 
     try_out = think
 
+    def rest(self, on=True):
+        self.resting = on
+
     def ai(self):
         return {
             "words": "nobody",

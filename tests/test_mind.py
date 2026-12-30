@@ -99,6 +99,26 @@ class TheWay(Thinking):
         self.assertEqual(self.mind.try_out("You are kind.", "Say hello", SHAPE, wait=1).text, ANSWER)
         self.assertEqual(self.claw.people(), [NOBODY[False]])
 
+    def test_a_thought_nobody_waits_for_any_more(self):
+        """The one on its way is broken off and the one in line leaves it, and nobody else thinks that the AI is gone."""
+        slow, wanted, ended = threading.Event(), [True], []
+        self.addCleanup(slow.set)
+        self.reply = lambda body, send: (slow.wait(20), send(200, ollama_says(ANSWER)))
+
+        def ask():
+            try:
+                self.mind.try_out("a", "b", SHAPE, wait=1, wanted=lambda: wanted[0])
+            except Trouble as trouble:
+                ended.append((trouble.kind, trouble.words))
+        threads = self.side_by_side(ask, ask)
+        until(lambda: self.ai.asked)
+        wanted[0] = False
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(ended, [("slow", "Nobody waits for this thought any more.")] * 2)
+        slow.set()
+        self.assertEqual(self.think().text, ANSWER)
+
     def test_openclaw_is_not_there_yet(self):
         there, self.mind.gateway = self.mind.gateway, ("127.0.0.1", 9)
         self.assertEqual((self.trouble().kind, self.mind.ai()["state"]), ("gone", "gone"))

@@ -128,6 +128,8 @@ class Talk(Room):
         for said in ("bruno", "Bruno!", "my friend Bruno", "BRUNO"):
             self.assertEqual(steps.pick(said, names), "bruno", said)
         self.assertEqual(steps.pick("the Night Shift", names), "g1")
+        self.assertEqual(steps.pick("Nadia", {"nadia": "Magda", "nadia-2": "Nadia"}), "nadia-2")  # names before ids
+        self.assertEqual(steps.pick("nadia-2", {"nadia": "Magda", "nadia-2": "Nadia"}), "nadia-2")
         for said in ("no", "a", "", "Ida and Lena", "nobody", None, 5):
             self.assertIsNone(steps.pick(said, names), said)
 

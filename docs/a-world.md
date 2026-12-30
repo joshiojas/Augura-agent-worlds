@@ -2,6 +2,9 @@
 
 A world is a folder. No programming, only text: YAML for facts, Markdown for people.
 
+You don't have to write it yourself. "Make your own world" on the page where you choose the world makes one while you talk to an AI. This
+page is for whoever wants every line their own way, also in a world that was [made by talking](#a-world-you-made-by-talking).
+
 1. Get the files of this project in the terminal. They come in a folder called `Augura-agent-worlds-main`.
    - Mac and Linux: `curl -fsSL https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.tar.gz | tar xzf -`
    - Windows: `irm https://github.com/joshiojas/Augura-agent-worlds/archive/refs/heads/main.zip -OutFile worlds.zip`, then
@@ -73,6 +76,19 @@ Some things that help a world to go on:
 - A text in `opening` can also go to a chat: `to: The Lane`.
 - People stand on the page in the order in which the chats name them.
 - Nobody draws a face for your people. The page makes one from the name of their folder, their age, their work and their color.
+
+## A world you made by talking
+
+It is a folder like every other one, but it stands in the program's own memory in Docker. To change it by hand, copy it out while Docker
+runs:
+
+```
+docker cp augura-worlds-world-1:/world/worlds my-worlds
+```
+
+In `my-worlds` is a folder for each world you made. Put the one you want into `worlds/` of the project, give it a name of its own in small
+letters, delete `draft.json` in it, and go on with the third step at the top. The page can't change this copy by talking any more, only the
+one it has kept.
 
 ## person.yaml
 

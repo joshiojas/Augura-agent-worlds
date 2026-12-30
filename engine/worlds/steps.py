@@ -407,7 +407,8 @@ def pick(said, names):
     wanted = same(str(said))
     if not wanted:
         return None
-    exact = [one for one, name in names.items() if wanted in (same(name), same(one))]
+    exact = [one for one, name in names.items() if wanted == same(name)]
+    exact = exact or [one for one in names if wanted == same(one)]  # after a new name the id can be another one's name
     if exact:
         return exact[0]
     near = [one for one, name in names.items() if _within(wanted, same(name)) or _within(same(name), wanted)]

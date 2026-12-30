@@ -489,7 +489,7 @@ class Setup:
                 now = time.monotonic()
                 if "OpenClaw" in trouble.words:
                     ready = now
-                if now - (began if ready == now else ready) > self._worth_waiting(ai, trouble):
+                if now - (began if ready == now else ready) > self.worth_waiting(trouble):
                     return {"state": "bad", "words": trouble.words}
                 show({"state": "running", "words": trouble.words})
                 self.over.wait(3)
@@ -503,9 +503,10 @@ class Setup:
         state, words = feel(thought.seconds, self._people(), self.settings.limits, self._quicker(ai))
         return {"state": state, "seconds": round(thought.seconds, 1), "words": words, "said": said}
 
-    def _worth_waiting(self, ai: dict, trouble: Trouble) -> float:
+    def worth_waiting(self, trouble: Trouble) -> float:
         """How many seconds. An Ollama that is closed or a key that is refused won't get better by waiting."""
-        if trouble.kind not in ("gone", "busy"):
+        ai = self.settings.ai
+        if not ai or trouble.kind not in ("gone", "busy"):
             return 0
         if "OpenClaw" in trouble.words:  # it keeps a slow computer so busy that an Ollama may not answer meanwhile
             return WAIT_FOR_OPENCLAW

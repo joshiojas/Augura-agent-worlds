@@ -105,6 +105,8 @@ class Dice:
         self.asked += 1
         if self.trouble and self.dice.random() < self.trouble:
             raise Trouble("slow", "The pretend AI took too long.")
+        if "do" not in shape["properties"]:  # no question to somebody who lives in a world
+            return Thought(json.dumps(self._fits(shape)), (len(system) + len(user)) // 4, 200, self.seconds, "dice")
         options = shape["properties"]["do"]["items"]["anyOf"]
         chosen, used = [], set()
         for _ in range(self.dice.choice((1, 1, 1, 2, 2, 3))):
@@ -120,6 +122,20 @@ class Dice:
         }
         seconds = self.seconds * self.dice.uniform(0.7, 1.5)
         return Thought(json.dumps(answer), (len(system) + len(user)) // 4, 70, seconds, "dice")
+
+    def _fits(self, shape):
+        """Anything at all that has this form."""
+        if "enum" in shape:
+            return self.dice.choice(shape["enum"])
+        if shape["type"] == "object":
+            return {name: self._fits(part) for name, part in shape["properties"].items()}
+        if shape["type"] == "array":
+            least = shape.get("minItems", 0)
+            return [self._fits(shape["items"]) for _ in range(self.dice.randint(least, max(least, shape["maxItems"])))]
+        if shape["type"] == "integer":
+            return self.dice.randint(shape["minimum"], min(shape["maximum"], shape["minimum"] + 60))
+        words = "You " + self._words(3 if shape["maxLength"] < 60 else 12)
+        return words[4:].capitalize() if shape["maxLength"] < 60 else words + "."
 
     def _op(self, option):
         return option["properties"]["op"]["enum"][0]

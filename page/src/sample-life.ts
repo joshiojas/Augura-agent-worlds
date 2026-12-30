@@ -1,8 +1,9 @@
 // The sample evening as a source of its own, so that the whole page works without an engine: /?sample, ?sample=setup,
 // ?sample=night ...
+import { cardOf, make, MAKING } from './sample-make.ts'
 import { fetched, clockAt, more, NEXT, picture, sampleState, SETUP } from './sample.ts'
 import type { Answer, Live, Source } from './live.ts'
-import type { ChosenAI, Do, Event, Picture, Provider, State } from './types.ts'
+import type { ChosenAI, Do, Event, Picture, Provider, Sketch, State } from './types.ts'
 
 const SPEED = 4200
 
@@ -166,6 +167,12 @@ function setups(kind: string, state: State): State {
         },
       },
     }
+  const making = MAKING[kind]
+  if (making) return { ...state, setup: { ...fetched(setup), ai: AI, trial: GOOD, making } }
+  if (kind === 'setup-mine') {
+    const card = cardOf(MAKING['setup-made']?.draft as Sketch)
+    return { ...state, setup: { ...fetched(setup), ai: AI, trial: GOOD, worlds: [...setup.worlds, card] } }
+  }
   if (kind === 'setup-good') return { ...state, setup: { ...fetched(setup), ai: AI, trial: GOOD } }
   return state
 }
@@ -334,6 +341,24 @@ export function sample(kind: string): Source {
         return { ok: true, words: 'Saved.' }
       case 'start':
         set((state) => ({ ...sampleState(Date.now()), setup: { ...state.setup } }))
+        return { ok: true }
+      case 'make_world':
+      case 'make_say':
+      case 'make_write':
+      case 'make_again':
+      case 'make_undo':
+      case 'make_keep':
+      case 'make_drop': {
+        const words = await make(
+          what,
+          () => live.state?.setup.making ?? null,
+          (making, card) => setup({ making, ...(card ? { worlds: [...now.worlds, card] } : {}) }),
+          wait,
+        )
+        return { ok: true, ...(words ? { words } : {}) }
+      }
+      case 'delete_world':
+        setup({ worlds: now.worlds.filter((one) => one.id !== what.world) })
         return { ok: true }
       case 'pause':
         world((seen) => ({ ...seen, paused: 'you' }))

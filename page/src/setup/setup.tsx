@@ -3,8 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, Outcome, useAct } from '../bits.tsx'
 import { minutesOf } from '../clock.ts'
 import { Stage } from '../scene/stage.tsx'
-import type { Limits, Person, Picture, State, WorldCard } from '../types.ts'
+import type { Limits, Person, Picture, Sketch, State, WorldCard } from '../types.ts'
 import { LimitFields } from './limits.tsx'
+import { Composer, MakeWorld } from './make-world.tsx'
 import { WhichWorld, type Clock } from './which-world.tsx'
 import { WhoThinks, type Draft } from './who-thinks.tsx'
 
@@ -13,10 +14,20 @@ interface Kept extends Omit<Draft, 'key'> {
   world: string
   clock: Clock
   limits: (Limits & { for: string }) | null // what is right for an AI at home would be a bill with a key
+  making: boolean // the talk about a world of their own is open
 }
 
 const PLACE = 'setup'
-const fresh: Kept = { step: 1, kind: 'ollama', model: '', company: '', world: '', clock: 'story', limits: null }
+const fresh: Kept = {
+  step: 1,
+  kind: 'ollama',
+  model: '',
+  company: '',
+  world: '',
+  clock: 'story',
+  limits: null,
+  making: false,
+}
 
 /** Everything chosen so far survives a reload. Not the key: that is never written down in the browser. */
 function remembered(): Partial<Kept> {
@@ -30,14 +41,15 @@ function remembered(): Partial<Kept> {
 const zoneHere = () => new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 /** The people of a world that hasn't begun, standing on their street already. */
-function preview(card: WorldCard | undefined): Picture | null {
+function preview(card: WorldCard | Sketch | null | undefined): Picture | null {
   if (!card) return null
   const chai = card.id === 'chai-stall'
+  const corners = 'places' in card ? card.places : [{ name: card.title }]
   const at: Record<string, string> = { meera: 'tailor', tanvi: 'home' }
-  const people: Person[] = card.people.map((one) => ({
+  const people: Person[] = card.people.map((one, i) => ({
     ...one,
     age: 0,
-    at: chai ? (at[one.id] ?? 'stall') : 'place',
+    at: chai ? (at[one.id] ?? 'stall') : `place-${i % corners.length}`,
     state: 'up',
     doing: '',
     feeling: '',
@@ -73,7 +85,7 @@ function preview(card: WorldCard | undefined): Picture | null {
           { id: 'tailor', name: 'the shop', private: false },
           { id: 'home', name: 'home', private: true },
         ]
-      : [{ id: 'place', name: card.title, private: false }],
+      : corners.map((one, i) => ({ id: `place-${i}`, name: one.name, private: false })),
     feed: [],
     chats: [],
     jobs: [],
@@ -85,7 +97,7 @@ const STEPS = ['Who thinks', 'The world', 'Begin']
 const TITLES = ['Who thinks for them?', 'Where do they live?', 'How much, and go']
 const LEADS = [
   'Everybody in here is played by an AI. You can change it later.',
-  'A world is a folder with a place and its people. More of them can be written by anybody.',
+  'A world is a place and its people. Take one that is there, or make your own by talking.',
   'They live by themselves from now on. You watch, and stir the pot when you like.',
 ]
 
@@ -118,7 +130,9 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
   const { for: _, ...limits } = { for: '', ...setup.limits, ...own }
   const ready = Boolean(setup.ai && setup.trial && (setup.trial.state === 'good' || setup.trial.state === 'slow'))
   const step = again ? 1 : Math.min(kept.step, ready ? 3 : kept.step === 3 ? 1 : kept.step)
-  const { busy, answer, run } = useAct()
+  const { busy, answer, run, clear } = useAct()
+  const making = step === 2 && kept.making ? setup.making : null
+  const sketch = making?.draft
   const title = useRef<HTMLHeadingElement>(null)
   const moved = useRef(false)
   const go = (to: number) => {
@@ -126,8 +140,8 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
     change({ step: to })
   }
   useEffect(() => {
-    if (moved.current) title.current?.focus()
-  }, [step])
+    if (moved.current) title.current?.focus({ preventScroll: Boolean(making) }) // a talk is open at its end
+  }, [step, Boolean(making)])
   useEffect(() => {
     document.title = again ? 'Another AI' : 'Welcome to Augura Agent Worlds'
   }, [again])
@@ -138,8 +152,28 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
     if ((await run({ do: 'start', world: world.id, clock: kept.clock, zone: zoneHere() })).ok)
       sessionStorage.removeItem(PLACE)
   }
-  const shown = useMemo(() => (step > 1 ? preview(world) : null), [world, step])
-  const minute = (step > 1 && world && minutesOf(world.begins)) || 17 * 60 + 40
+  const talkAbout = async (id?: string) => {
+    if (!(await run({ do: 'make_world', ...(id ? { world: id } : {}) })).ok) return
+    moved.current = true
+    change({ making: true })
+  }
+  const leaveTalk = () => {
+    clear()
+    moved.current = true
+    change({ making: false })
+  }
+  const keep = async () => {
+    const id = sketch?.id
+    if (!id || !(await run({ do: 'make_keep' })).ok) return
+    moved.current = true
+    change({ making: false, world: id })
+  }
+  const shown = useMemo(
+    () => (making ? preview(sketch) : step > 1 ? preview(world) : null),
+    [world, step, Boolean(making), sketch],
+  )
+  const opens = making ? sketch?.begins : world?.begins
+  const minute = (step > 1 && opens && minutesOf(opens)) || 17 * 60 + 40
 
   return (
     <div className="world setup">
@@ -173,12 +207,20 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
         )}
         <div className="scroll setup-in" tabIndex={-1}>
           <h2 ref={title} tabIndex={-1}>
-            {again ? 'Another AI for them' : TITLES[step - 1]}
+            {again
+              ? 'Another AI for them'
+              : making
+                ? making.saved
+                  ? 'Change your world'
+                  : 'Make your own world'
+                : TITLES[step - 1]}
           </h2>
           <p className="lead">
             {again
               ? 'They keep everything: their money, their chats, their grudges. Only the thinking changes.'
-              : LEADS[step - 1]}
+              : making
+                ? 'Say what you have in mind. An AI writes the place and its people, and they come to the street as you talk.'
+                : LEADS[step - 1]}
           </p>
           {step === 1 && (
             <WhoThinks
@@ -190,8 +232,12 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
               }}
             />
           )}
-          {step === 2 && (
+          {making && <MakeWorld making={making} onGone={leaveTalk} />}
+          {step === 2 && !making && (
             <WhichWorld
+              making={setup.making}
+              busy={busy}
+              onTalk={(id) => void talkAbout(id)}
               worlds={setup.worlds}
               chosen={world?.id ?? ''}
               clock={kept.clock}
@@ -224,6 +270,7 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
           )}
         </div>
         <footer className="setup-foot">
+          {making && <Composer first={!making.talk.some((one) => one.who === 'you')} />}
           <Outcome answer={answer} good={false} />
           {again ? (
             <button type="button" className="button main" onClick={onLeave}>
@@ -231,7 +278,19 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
             </button>
           ) : (
             <>
-              {step > 1 && (
+              {making && (
+                <>
+                  <button type="button" className="button" onClick={leaveTalk} disabled={busy}>
+                    <Icon name="back" />
+                    All worlds
+                  </button>
+                  <button type="button" className="button main" onClick={keep} disabled={busy || !making.ready}>
+                    <Icon name="check" />
+                    {making.saved ? 'Keep it like this' : 'Keep this world'}
+                  </button>
+                </>
+              )}
+              {step > 1 && !making && (
                 <button type="button" className="button" onClick={() => go(step - 1)} disabled={busy}>
                   <Icon name="back" />
                   Back
@@ -255,7 +314,7 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
                     : 'First somebody has to think one thought.'}
                 </p>
               )}
-              {step === 2 && (
+              {step === 2 && !making && (
                 <button type="button" className="button main" disabled={!world} onClick={() => go(3)}>
                   Next: begin
                   <Icon name="next" />

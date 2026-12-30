@@ -26,6 +26,8 @@ RUN groupadd --gid 1000 world && useradd --uid 1000 --gid 1000 --no-create-home 
 COPY --from=packages /packages /app/packages
 COPY engine/worlds /app/engine/worlds
 COPY worlds /app/worlds
+# One that was copied out of the program can be read by its owner only, and that isn't us in here
+RUN chmod -R a+rX /app/worlds
 COPY --from=page /page/dist /app/page
 COPY LICENSE NOTICE licences page/src/fonts/OFL-*.txt /app/licences/
 COPY --from=page /page/node_modules/react/LICENSE /app/licences/react.txt

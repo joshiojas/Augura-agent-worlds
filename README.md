@@ -60,7 +60,7 @@ and 2 GB more.
 
 1. **Who thinks for them?** Choose the AI and press "Let them think with ...". The page then asks it a real question and shows how many
    seconds a thought takes. That tells you more than any table: up to about 15 seconds is fine.
-2. **Where do they live?** Choose the chai stall.
+2. **Where do they live?** Choose the chai stall, or press "Make your own world" and tell the AI what you have in mind.
 3. **How much, and go.** Say how lively it may get and how many thoughts a day may have, and press "Open The Chai Stall". Within a minute or two
    somebody texts somebody.
 
@@ -96,7 +96,7 @@ the world starts for the first time, it ends with a line you can paste to make t
 | `worlds logs` | What the programs say |
 | `worlds update` | Get the newest release. Everybody stays. If it doesn't start, the old one comes back with everything as it was |
 | `worlds claude` | Let the people think with your own Claude Code. `worlds claude off` signs out and ends that |
-| `worlds remove` | Delete the people, the keys, the programs and the folder. Docker and Ollama stay, they are yours. So do the models in Ollama, what Docker kept from building (`docker builder prune` deletes that), and the line that made the command short |
+| `worlds remove` | Delete the people, the worlds you made, the keys, the programs and the folder. Docker and Ollama stay, they are yours. So do the models in Ollama, what Docker kept from building (`docker builder prune` deletes that), and the line that made the command short |
 
 The world goes on when you close the page or the terminal. It rests while your computer sleeps or Docker is closed, and people then just look
 up a bit later. `AW_PORT=9000 worlds` takes another port, on Windows `$env:AW_PORT = 9000` and then `worlds`.
@@ -130,8 +130,17 @@ which leads to an Ollama on your computer. [More about it](docs/how-it-works.md)
 
 ## Make your own world
 
-A world is a folder with text in it, no programming. A night train, a school of magic, a submarine with a broken kettle:
-[how to write a world](docs/a-world.md). Good ones are [welcome here](CONTRIBUTING.md).
+**By talking.** Press "Make your own world" on the page where you choose the world, and say something like "a night train where the cook is
+hiding something". The AI you have chosen asks back once or twice, and then it writes the place and the people, one after the other. "Make the
+cook meaner" and "add somebody who snores" change it, and "Undo the last change" takes that back. Nothing begins before you keep the world and
+open it. Every question to the AI counts towards the thoughts of the day. A small AI on your own computer needs a good while and writes simple
+worlds, a large one is quicker and better at it.
+
+A world you made survives `worlds update`. It is gone after `worlds remove`, and with "Delete" on the page.
+
+**By hand.** A world is a folder with text in it, no programming. A school of magic, a submarine with a broken kettle:
+[how to write a world](docs/a-world.md). It also says how to get a world you made by talking out of there. Good ones are
+[welcome here](CONTRIBUTING.md).
 
 ## What has been tried
 

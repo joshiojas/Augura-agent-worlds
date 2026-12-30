@@ -645,7 +645,7 @@ function Remove-Everything {
         Stop-With 'There is nothing to remove.'
     }
     if ($With -notin '--yes', 'yes') {
-        Write-Host 'This deletes your world for good: everybody in it, their rooms and their diaries.'
+        Write-Host 'This deletes everything for good: the people, their rooms and diaries, and the worlds you made.'
         $answer = Read-Host 'Type "yes"'
         if ($answer -ne 'yes') { Stop-With 'Nothing was deleted.' }
     }

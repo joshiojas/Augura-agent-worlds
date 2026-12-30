@@ -57,6 +57,9 @@ class Thought:
     cost: float | None  # in dollars, if the company says so itself
 
 
+NOBODY_WAITS = "Nobody waits for this thought any more."
+
+
 class Line:
     """Whose turn is it? Urgent ones first, then whoever waited longest. Nobody thinks two things at once."""
 
@@ -67,13 +70,16 @@ class Line:
         self.numbers = itertools.count()
 
     @contextmanager
-    def turn(self, who: str, urgent: bool):
+    def turn(self, who: str, urgent: bool, wanted: Callable[[], bool] = lambda: True):
+        """wanted: does anybody still wait for this thought? Whoever nobody waits for leaves the line."""
         ticket = (time.monotonic() - (HEAD_START if urgent else 0), next(self.numbers), who)
         with self.moved:
             self.waiting.append(ticket)
             try:
                 while self._next() is not ticket:
-                    self.moved.wait(5)
+                    self.moved.wait(1)
+                    if not wanted():
+                        raise Trouble("slow", NOBODY_WAITS)
                 self.thinking.add(who)
             finally:
                 self.waiting.remove(ticket)
@@ -209,23 +215,38 @@ class Mind:
         """Blocks until the thought is there. Safe from every thread. Raises Trouble."""
         return self._think(who, look, system, user, shape, urgent)
 
-    def try_out(self, system: str, user: str, shape: dict | None, wait: float = 900) -> Thought:
-        """One question the whole way, in nobody's name. Waits so many seconds for OpenClaw to be there."""
+    def try_out(
+        self,
+        system: str,
+        user: str,
+        shape: dict | None,
+        wait: float = 900,
+        wanted: Callable[[], bool] = lambda: True,
+    ) -> Thought:
+        """One question the whole way, in nobody's name. Waits so many seconds for OpenClaw to be there, and is broken off
+        as soon as nobody wants the answer any more."""
         until = time.monotonic() + wait
         while not self._is_ready():
             if self.over.is_set() or time.monotonic() > until:
                 raise self._starting()
             self.over.wait(1)
         return self._think(
-            self._nobody(), f"trial-{uuid.uuid4().hex[:8]}", system, user, shape, urgent=True, anyway=True
+            self._nobody(),
+            f"trial-{uuid.uuid4().hex[:8]}",
+            system,
+            user,
+            shape,
+            urgent=True,
+            anyway=True,
+            wanted=wanted,
         )
 
-    def _think(self, who, look, system, user, shape, urgent, anyway=False) -> Thought:
+    def _think(self, who, look, system, user, shape, urgent, anyway=False, wanted=lambda: True) -> Thought:
         self._may(scout=False, anyway=anyway)  # no use to stand in line for a no
-        with self.line.turn(who, urgent):
+        with self.line.turn(who, urgent, wanted):
             ai, scout = self._may(scout=True, anyway=anyway)
             try:
-                thought = self._ask(ai, who, look, Question(system, user, shape, ai["model"], self._key(ai)))
+                thought = self._ask(ai, who, look, Question(system, user, shape, ai["model"], self._key(ai)), wanted)
             except Trouble as trouble:
                 self._went_wrong(ai, trouble)
                 raise self._soon(trouble) from None
@@ -303,7 +324,7 @@ class Mind:
 
     # == one question ==
 
-    def _ask(self, ai: dict, who: str, look: str, question: Question) -> Thought:
+    def _ask(self, ai: dict, who: str, look: str, question: Question, wanted=lambda: True) -> Thought:
         if ai["kind"] == "claude":
             self._is_signed_in()
         self._introduce(who)
@@ -311,7 +332,7 @@ class Mind:
         self.meter.expect(call)
         began = time.monotonic()
         try:
-            said = self._through_openclaw(call, began + PATIENCE[ai["kind"]])
+            said = self._through_openclaw(call, began + PATIENCE[ai["kind"]], wanted)
         finally:
             self.meter.forget(call)
         seconds = round(time.monotonic() - began, 2)
@@ -325,7 +346,7 @@ class Mind:
             raise self._starting() if _not_ready(said) else Trouble("fault", _openclaw_says(said))
         return Thought(call.text, call.tokens_in, call.tokens_out, seconds, ai["model"], call.cost)
 
-    def _through_openclaw(self, call: Call, until: float) -> dict | None:
+    def _through_openclaw(self, call: Call, until: float, wanted=lambda: True) -> dict | None:
         """What OpenClaw answers, or None when it was the meter that knew first how this ends."""
         packed = b64encode(json.dumps({"system": call.question.system, "user": call.question.user}).encode()).decode()
         body = {"model": f"openclaw/{call.who}", "messages": [{"role": "user", "content": f"look:{packed}:look"}]}
@@ -345,6 +366,8 @@ class Mind:
                     call.fail(self._too_slow(call))
                 elif not self._still_asked(call):  # nobody waits for the slow one after choosing a quick one
                     call.fail(Trouble("busy", "Another AI was chosen in the middle of this thought."))
+                elif not wanted():
+                    call.fail(Trouble("slow", NOBODY_WAITS))
                 if call.trouble or complete and now - complete > AFTERWARDS:
                     return None
             reply = link.getresponse()

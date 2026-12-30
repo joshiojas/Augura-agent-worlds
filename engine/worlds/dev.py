@@ -41,7 +41,7 @@ class DiceMind:
         found = self.dice.think(who, look, system, user, shape, urgent)
         return Thought(found.text, found.tokens_in, found.tokens_out, found.seconds, "dice", None)
 
-    def try_out(self, system, user, shape, wait=900) -> Thought:
+    def try_out(self, system, user, shape, wait=900, wanted=None) -> Thought:
         return self.think("nobody", "trial", system, user, shape)
 
     def ai(self) -> dict:
