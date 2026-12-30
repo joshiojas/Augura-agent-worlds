@@ -22,6 +22,7 @@ if sys.platform != "linux":
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "rooms"))
 
+from roomkeeper import __main__ as start  # noqa: E402
 from roomkeeper import computer, server  # noqa: E402
 from roomkeeper.computer import Printed, Ran, plain  # noqa: E402
 from roomkeeper.folders import Folder, Limits, copy  # noqa: E402
@@ -323,6 +324,45 @@ class Output(unittest.TestCase):
         )
         self.assertEqual(plain(b"y\n" * 500 + b"z\n"), "y\n[the same line 499 more times]\nz\n")
         self.assertEqual(plain(b"a\n\n\n\n\n\n\n\nb"), "a\n\n\nb")
+
+
+class NoNetwork(unittest.TestCase):
+    """Docker Desktop's Linux puts tunnels that are switched off into every container. Those are no network."""
+
+    def ways_out(self, rights=0xC0, **flags):
+        def ioctl(sock, number, question):
+            flag = flags[question[:16].rstrip(b"\0").decode()]
+            if flag is None:
+                raise OSError("nobody knows")
+            return question[:16] + flag.to_bytes(2, sys.byteorder) + question[18:]
+
+        names = list(enumerate(flags, 1))
+        with mock.patch("socket.if_nameindex", lambda: names), mock.patch("fcntl.ioctl", ioctl):
+            return start.ways_out(rights)
+
+    def test_none(self):
+        self.assertEqual(self.ways_out(lo=0x49), [])
+
+    def test_a_mac_with_docker_desktop(self):
+        self.assertEqual(self.ways_out(lo=0x49, tunl0=0x80, gretap0=0x1002, ip6tnl0=0x80), [])
+
+    def test_a_real_one(self):
+        self.assertEqual(self.ways_out(lo=0x49, tunl0=0x80, eth0=0x1043), ["eth0"])
+
+    def test_one_that_somebody_in_here_could_switch_on(self):
+        self.assertEqual(self.ways_out(rights=0xC0 | start.NET_ADMIN, lo=0x49, tunl0=0x80), ["tunl0"])
+
+    def test_one_nobody_knows_anything_about(self):
+        self.assertEqual(self.ways_out(lo=0x49, odd0=None), ["odd0"])
+
+    def test_the_networks_of_this_computer(self):
+        """The real question to Linux, and not the one of the tests above."""
+        up = [
+            name
+            for _, name in socket.if_nameindex()
+            if name != "lo" and int(Path(f"/sys/class/net/{name}/flags").read_text(), 16) & 1
+        ]
+        self.assertEqual(start.ways_out(0), up)
 
 
 class Memory(unittest.TestCase):

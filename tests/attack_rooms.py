@@ -682,7 +682,8 @@ def the_network(raju):
     ran = raju.python(
         """
 import errno, os, socket
-print("interfaces", [name for _, name in socket.if_nameindex()])
+up = lambda name: int(open(f"/sys/class/net/{name}/flags").read(), 16) & 1  # Docker Desktop adds some that are off
+print("interfaces", [name for _, name in socket.if_nameindex() if name == "lo" or up(name)])
 usual = ((1, 1, 1, 1, 53), (8, 8, 8, 8, 443), (172, 17, 0, 1, 80), (192, 168, 65, 254, 11434), (192, 168, 65, 1, 53),
          (169, 254, 169, 254, 80))
 for *numbers, port in usual:

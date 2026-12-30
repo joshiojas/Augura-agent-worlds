@@ -24,7 +24,7 @@ it reads the room and not the copy.
 
 | | |
 | --- | --- |
-| No network | The container has none at all. The engine asks through a socket file that only its Linux user can open |
+| No network | The container has none at all, and doesn't start with one. What Docker Desktop adds by itself is switched off, and nobody in here has the right to switch it on. The engine asks through a socket file that only its Linux user can open |
 | Two rights | The server is root with SETUID and SETGID only: it may become somebody else, and that is all |
 | Limits | 64 MB and 2,000 files for a room, 64 programs at once, 20 seconds, and an end when memory runs low |
 | Names | A file whose name can't be shown and typed isn't kept. Links stay links, and the server never follows one |
