@@ -276,6 +276,21 @@ class Changing(Case):
         self.assertTrue(found.know("tomas", "old-ida"))
         self.assertIn("tomas", found.chats[0][1])
 
+    def test_the_one_who_moves_in_is_the_one_they_asked_for(self):
+        """A small AI hears "a ticket inspector" and makes up somebody who watches a gauge."""
+        self.written()
+        ida = {"age": 40, "gist": "Hides a stamp."}
+        self.mind.plan["gist"] = [
+            ida | {"who": "a ticket inspector to watch the money", "name": "Zoe", "role": "watches the gauge"},
+            ida | {"who": "a dragon", "name": "Lew", "role": "sweeps the corridor"},  # nobody said that
+        ]
+        for wish in ("add a ticket inspector to watch the money", "add somebody"):
+            said = [{"what": "add_person", "who": "nobody", "how": wish}]
+            self.mind.plan["changes"] = [{"say": "Yes.", "changes": said}]
+            self.say(wish)
+        people = {one["name"]: one["role"] for one in self.maker.state()["draft"]["people"]}
+        self.assertEqual((people["Zoe"], people["Lew"]), ("ticket inspector, watches the gauge", "sweeps the corridor"))
+
     def test_somebody_moves_out_without_a_trace(self):
         self.written()
         self.change("remove_person", "Old Ida")  # and the AI goes on writing about her

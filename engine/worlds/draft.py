@@ -531,7 +531,7 @@ def _cast_lines(draft, begin=None):
 def _plainly(asked):
     """ "The cook who hides something" is a cook, and "somebody who snores" is known by the snoring."""
     asked = re.sub(r"^(a|an|the|one|some)\s+", "", tidy(asked, 60), flags=re.I)
-    who, *more = re.split(r"\s+(?:who|that)\s+|\s+(?=(?:with|in|on|from)\b)|[,.;:(]", asked, maxsplit=1)
+    who, *more = re.split(r"\s+(?:who|that)\s+|\s+(?=(?:with|in|on|from|to|for)\b)|[,.;:(]", asked, maxsplit=1)
     anybody = re.fullmatch(r"(somebody|someone|person|man|woman|guy|passenger|one|people)( new)?", who.strip(), re.I)
     return (more[0] if anybody and more else "" if anybody else who).strip(" .,;:)")
 
@@ -565,14 +565,19 @@ Who lives there already
 {_everybody(draft)}
 
 Make up one new person. What they hide matters to somebody who is there already.
+- who: whom they asked for, in the same words, like "a nurse", or "somebody new" when they didn't say.
 {_cast_lines(draft, len(draft["people"]))}
 
 {_wanted(draft, item)}""",
-            _form(name=_line(20), age=AGE, role=_line(50), gist=_line(180)),
+            _form(who=_line(60), name=_line(20), age=AGE, role=_line(50), gist=_line(180)),
         )
 
     def answered(draft, item, answer, last):
         new = _somebody(draft, answer)
+        who = _plainly(answer["who"]) if isinstance(answer.get("who"), str) else ""
+        said = {"name": item.get("wish", ""), "role": ""}
+        if who and _speaks_of(who, said) and not _speaks_of(who, new):  # only what they really said
+            new["role"] = tidy(f"{who}, {new['role']}", 60)
         draft["people"].append(new)
         thread = f"{new['name']} is new here and has no secret yet. This one has to have {new['name']} in it."
         return [
