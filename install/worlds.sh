@@ -19,7 +19,7 @@ set -eu
 umask 077
 
 # What belongs to this version. A release writes the exact sums of its images here, instead of the version.
-VERSION=0.1.0
+VERSION=0.1.1
 IMAGES=ghcr.io/joshiojas/augura-agent-worlds
 WORLD=$IMAGES/world:$VERSION
 OPENCLAW=$IMAGES/openclaw:$VERSION
