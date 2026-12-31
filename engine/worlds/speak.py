@@ -4,7 +4,8 @@ A question goes in, pieces of an answer come out, and everything that can go wro
 the watcher. Nothing here knows about people, OpenClaw or limits.
 
     Ollama       the one on this computer
-    Anthropic, OpenAI, Gemini      a company with a key. OpenRouter speaks like OpenAI, with a few words of its own
+    Anthropic, OpenAI, Gemini      a company with a key. OpenRouter speaks like OpenAI, with a few words of its own,
+                                   and Amazon Bedrock like Anthropic, with doors of its own
 """
 
 from base64 import b64encode
@@ -19,7 +20,7 @@ import time
 from urllib.parse import unquote, urlsplit
 import urllib.request
 
-from . import VERSION, ollama
+from . import VERSION, bedrock, ollama
 
 ANSWER = 1000  # tokens an answer may have. A long one has about 400
 PONDER = 3000  # and what an AI that thinks before it writes may use on top
@@ -255,21 +256,26 @@ class Company:
             None,
         )
 
+    def door(self, question: Question, path: str, data: bytes) -> dict:
+        """The headers with the key. Only Amazon wants to know for which call exactly."""
+        return self.headers(question)
+
     def _events(self, question: Question, without: set[str], opened: Opened) -> Iterator[dict]:
         link, path = reach(self.address)
+        path += self.path(question)
         data = json.dumps(self.body(question, without), ensure_ascii=False).encode()
         try:
             link.connect()
             opened(breaker(link.sock))
             link.request(
                 "POST",
-                path + self.path(question),
+                path,
                 data,
                 {
                     "content-type": "application/json",
                     "accept": "text/event-stream",
                     "user-agent": f"augura-agent-worlds/{VERSION}",
-                    **self.headers(question),
+                    **self.door(question, path, data),
                 },
             )
             reply = link.getresponse()
@@ -392,6 +398,40 @@ class Anthropic(Company):
             )
 
 
+class Bedrock(Anthropic):
+    """Claude in somebody's own AWS account."""
+
+    def __init__(self, company):
+        super().__init__(company)
+        self.region = company["region"]
+
+    def door(self, question, path, data):
+        host = urlsplit(self.address).netloc
+        return {"anthropic-version": "2023-06-01"} | bedrock.headers(
+            question.key or "", self.region, "POST", host, path, data
+        )
+
+    def trouble(self, no, model):
+        if "still being processed" in no.low:           # the very first question to a model signs a contract for it
+            words = "Amazon is still setting up this model for your AWS account. That takes up to 15 minutes, once."
+            return Trouble("gone", f"{words} Then try again with the same one.", ms(5 * 60))
+        if no.status == 429 and "per day" in no.low:
+            words = "Your AWS account has used up its Bedrock tokens for a day. New accounts often begin with none."
+            return Trouble("busy", f"{words} Ask for more in the AWS console, under Service Quotas.", ms(5 * 60))
+        if "explicit deny" in no.low:                   # no policy helps against that
+            words = f"A rule of your AWS account forbids {model}. Pick another model in the setup, best one without"
+            return Trouble("sign_in", f"{words} Global in its name, or ask whoever looks after the account.")
+        if known := bedrock.trouble(no.low):
+            return Trouble("sign_in", known[0])
+        if "not authorized to perform" in no.low:
+            words = f"This key may not use {model} in your AWS account."
+            words += " Give its user the policy AmazonBedrockLimitedAccess, or pick another model in the setup."
+            return Trouble("sign_in", words)
+        if "model identifier" in no.low:
+            return Trouble("sign_in", f"{self.name} has no {model} in this region. Pick another model in the setup.")
+        return super().trouble(no, model)
+
+
 class OpenAI(Company):
     ways = {"stop": "done", "length": "too_long", "content_filter": "refused"}
 
@@ -494,7 +534,7 @@ class Gemini(Company):
 
 def voice(company: dict) -> Company:
     """The right way of speaking for a company, one entry of `companies` in models.yaml."""
-    ways = {"anthropic": Anthropic, "gemini": Gemini, "openai": OpenAI}
+    ways = {"anthropic": Anthropic, "bedrock": Bedrock, "gemini": Gemini, "openai": OpenAI}
     return (OpenRouter if company["id"] == "openrouter" else ways[company["speaks"]])(company)
 
 

@@ -8,6 +8,8 @@ import { sentence } from '../words.ts'
 
 export type Kind = 'ollama' | 'key' | 'claude'
 type System = 'mac' | 'windows' | 'linux'
+export interface Typed { key: string; secret: string; region: string }
+export const NOTHING_TYPED: Typed = { key: '', secret: '', region: '' }
 
 const KINDS: { id: Kind; title: string; words: string }[] = [
   {
@@ -229,6 +231,7 @@ function Models({ provider, setup }: { provider: Provider; setup: Setup }) {
     now || provider.models.find((one) => one.suggested)?.id || provider.models[0]?.id || '',
   )
   const { busy, answer, run } = useAct()
+  const region = provider.regions?.find((one) => one.id === provider.region)?.name
   const suggested = provider.models.filter((one) => one.suggested)
   const others = provider.models.filter((one) => !one.suggested)
   const option = (one: Provider['models'][number]) => (
@@ -251,6 +254,12 @@ function Models({ provider, setup }: { provider: Provider; setup: Setup }) {
         </label>
       ) : (
         <p className="quiet">Getting the list of models...</p>
+      )}
+      {region && (
+        <p className="quiet">
+          Your key is used in {region}. For another region or a new key, forget this one first. A model with Global in
+          its name may think in any region of the world. The others stay in the part of the world that their name says.
+        </p>
       )}
       {provider.words && !answer && <p className="said-bad">{provider.words}</p>}
       <div className="buttons">
@@ -284,15 +293,19 @@ function Key({
   setup: Setup
   company: string
   onCompany: (id: string) => void
-  typed: string
-  onTyped: (key: string) => void
+  typed: Typed
+  onTyped: (typed: Typed) => void
 }) {
   const provider = setup.providers.find((one) => one.id === company) ?? setup.providers[0]
   const { busy, answer, run, clear } = useAct()
   if (!provider) return <p className="said-bad">The list of companies is empty. Start the program again.</p>
+  const { regions } = provider
+  const region = typed.region || provider.region || ''
+  const pair = Boolean(regions) && /^\W*AKIA[^:]*$/.test(typed.key) // an access key of AWS has two parts
   const check = async () => {
-    if (!(await run({ do: 'use_key', provider: provider.id, key: typed.trim() })).ok) return
-    onTyped('')
+    const more = { ...(regions && { region }), ...(pair && { secret: typed.secret.trim() }) }
+    if (!(await run({ do: 'use_key', provider: provider.id, key: typed.key.trim(), ...more })).ok) return
+    onTyped(NOTHING_TYPED)
     clear() // from here on the engine's words about this key count
   }
   return (
@@ -327,25 +340,65 @@ function Key({
             event.preventDefault()
             void check()
           }}>
+          {regions && (
+            <label className="field">
+              <span>Which region?</span>
+              <select value={region} onChange={(event) => onTyped({ ...typed, region: event.target.value })}>
+                {regions.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name}, {one.id}
+                  </option>
+                ))}
+              </select>
+              <small>
+                It has to be switched on in your AWS account. A short-term key only works in the one where you made it,
+                and for twelve hours at the most. For a world that goes on take a long-term one.
+              </small>
+            </label>
+          )}
           <label className="field">
             <span>Your key from {provider.name}</span>
             <input
               type="password"
-              value={typed}
-              onChange={(event) => onTyped(event.target.value)}
+              value={typed.key}
+              onChange={(event) => onTyped({ ...typed, key: event.target.value })}
               autoComplete="off"
               spellCheck={false}
               required
               aria-describedby="key-words"
             />
           </label>
-          <p className="quiet" id="key-words">
-            <Out to={provider.key_page}>Get a key from {provider.name}</Out> and set a monthly limit there, too. The key
-            stays on this computer, in one file only the program reads. It is sent to {provider.name} and to nobody
-            else.
-          </p>
+          {pair && (
+            <label className="field">
+              <span>Your secret access key</span>
+              <input
+                type="password"
+                value={typed.secret}
+                onChange={(event) => onTyped({ ...typed, secret: event.target.value })}
+                autoComplete="off"
+                spellCheck={false}
+                required
+              />
+              <small>It never leaves this computer. Every question is only signed with it.</small>
+            </label>
+          )}
+          {regions ? (
+            <p className="quiet" id="key-words">
+              <Out to={provider.key_page}>Get an API key from {provider.name}</Out>. An access key ID of AWS that begins
+              with AKIA works too, and then a second field opens. Best is one that may use nothing but Bedrock, with the
+              AWS policy AmazonBedrockLimitedAccess. AWS doesn't stop at a limit by itself, so set up a budget there for
+              the whole account that warns you. The key stays on this computer, in one file only the program reads. Only Amazon ever hears from
+              it.
+            </p>
+          ) : (
+            <p className="quiet" id="key-words">
+              <Out to={provider.key_page}>Get a key from {provider.name}</Out> and set a monthly limit there, too. The
+              key stays on this computer, in one file only the program reads. It is sent to {provider.name} and to
+              nobody else.
+            </p>
+          )}
           <div className="buttons">
-            <button className="button main" disabled={busy || !typed.trim()}>
+            <button className="button main" disabled={busy || !typed.key.trim() || (pair && !typed.secret.trim())}>
               {busy ? 'Asking the company...' : 'Check the key'}
             </button>
           </div>
@@ -495,7 +548,7 @@ export interface Draft {
   kind: Kind
   model: string
   company: string
-  key: string
+  typed: Typed
 }
 
 export function WhoThinks({
@@ -514,8 +567,8 @@ export function WhoThinks({
         setup={setup}
         company={draft.company}
         onCompany={(company) => onDraft({ company })}
-        typed={draft.key}
-        onTyped={(key) => onDraft({ key })}
+        typed={draft.typed}
+        onTyped={(typed) => onDraft({ typed })}
       />
     ),
     claude: () => <Claude setup={setup} />,

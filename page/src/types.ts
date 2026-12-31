@@ -27,7 +27,8 @@ export interface Trial { state: 'running' | 'good' | 'slow' | 'bad'; seconds?: n
 export interface LocalModel { name: string; gb: number; fits: boolean; words?: string }
 export interface Advice { name: string; gb: number; needs_gb: number; words: string; here: boolean; fits: boolean; best: boolean }
 export interface Pull { model: string; percent: number | null; words: string; failed?: boolean }
-export interface Provider { id: string; name: string; key_page: string; has_key: boolean; models: { id: string; name: string; suggested?: boolean }[]; words?: string }
+export interface Provider { id: string; name: string; key_page: string; has_key: boolean; models: { id: string; name: string; suggested?: boolean }[]; words?: string
+  regions?: { id: string; name: string }[]; region?: string } // only Amazon: its key can also be a pair, and stands in one region
 export interface WorldCard { id: string; title: string; line: string; people: { id: string; name: string; role: string; color: string }[]; begins: string; problems: string[] }
 export interface Limits { thoughts_a_day: number; tokens_a_day: number | null; pace: 'calm' | 'lively' }
 
@@ -92,7 +93,7 @@ export type Do =
   | { do: 'pull'; model: string }
   | { do: 'stop_pull' }
   | { do: 'look_for_ollama' }
-  | { do: 'use_key'; provider: string; key?: string; model?: string } // without a model: keep the key and fetch the list of models
+  | { do: 'use_key'; provider: string; key?: string; model?: string; secret?: string; region?: string } // without a model: keep the key and fetch the list of models
   | { do: 'forget_key'; provider: string }
   | { do: 'use_claude'; on: boolean }
   | { do: 'try_ai' }

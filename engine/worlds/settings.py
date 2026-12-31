@@ -15,7 +15,7 @@ LIMITS = {
     "key": {"thoughts_a_day": 1000, "tokens_a_day": 3_000_000, "pace": "lively"},   # nobody should wake up to a bill
     "claude": {"thoughts_a_day": 400, "tokens_a_day": 1_500_000, "pace": "calm"},
 }
-START = {"ai": None, "limits": None, "trial": None, "pull": None, "unfinished": None, "models": {}}
+START = {"ai": None, "limits": None, "trial": None, "pull": None, "unfinished": None, "models": {}, "regions": {}}
 
 
 def in_container() -> bool:
@@ -27,6 +27,12 @@ def folder_of(env=os.environ) -> Path:
     return Path(env.get("AW_FOLDER") or ("/world" if in_container() else HERE / ".world"))
 
 
+def _hide(key: str) -> None:
+    """An access key of Amazon has two parts, and neither of them may be read anywhere."""
+    for part in (key, *key.split(":")):
+        hide(part)
+
+
 class Settings:
     """Safe from every thread. What it hands out are copies."""
 
@@ -34,10 +40,11 @@ class Settings:
         self.folder, self.ollama = Path(folder), ollama
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._lock, self._listeners = threading.RLock(), []
+        self._sweep()
         self._kept = START | self._read("settings.json")
         self._keys = {str(name): str(key) for name, key in self._read("keys.json").items()}
         for key in self._keys.values():
-            hide(key)
+            _hide(key)
 
     def _read(self, name: str) -> dict:
         file = self.folder / name
@@ -102,15 +109,23 @@ class Settings:
     def keep_key(self, provider: str, key: str | None) -> None:
         """None forgets it."""
         if key:
-            hide(key)
+            _hide(key)
         with self._lock:
             new = {name: old for name, old in self._keys.items() if name != provider} | ({provider: key} if key else {})
             write_private(self.folder / "keys.json", json.dumps(new))
             self._keys = new
             if not key:                                 # one that was put aside can hold it too
-                for old in self.folder.glob("keys.json.broken-*"):
-                    old.unlink(missing_ok=True)
+                self._sweep("keys.json.broken-*")
         self._tell()
+
+    def _sweep(self, *more: str) -> None:
+        """Whoever is killed while a key is written leaves half of the work behind, with the key in it."""
+        for pattern in (".keys.json.*", *more):
+            for old in self.folder.glob(pattern):
+                try:
+                    old.unlink(missing_ok=True)
+                except OSError:
+                    log(f"{old.name} can't be deleted, and there may be a key in it")
 
     def _tell(self) -> None:
         for function in list(self._listeners):

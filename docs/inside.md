@@ -15,7 +15,8 @@ For people who change the engine. [How it works](how-it-works.md) comes first.
 | `desk.py` | The steps of somebody at their computer: write a note, read one, run a command |
 | `rooms.py` | The engine's side of `rooms`: `files(who)`, `read`, `write`, `run`, `open_room`, `close_room` |
 | `mind.py` | `think(who, look, system, user, shape) -> Thought`, or `Trouble`. The queue, the limits, the AI being gone for a while |
-| `speak.py` | How each AI wants to be asked: Ollama, Anthropic, OpenAI, Gemini and OpenRouter. Turns every trouble into a sentence for the watcher |
+| `speak.py` | How each AI wants to be asked: Ollama, Anthropic, OpenAI, Gemini, OpenRouter and Amazon Bedrock. Turns every trouble into a sentence for the watcher |
+| `bedrock.py` | What is different at Amazon: its regions, its two kinds of keys, signing a question so that the secret stays here, and what its errors mean |
 | `brain.py` | Writes OpenClaw's settings: one agent for each person |
 | `meter.py` | The small server OpenClaw calls instead of the AI. Holds the key, counts, forces the shape |
 | `setup.py` | Which AI, does it work, how fast is it, which local model fits |

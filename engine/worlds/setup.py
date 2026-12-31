@@ -9,7 +9,7 @@ import time
 
 import yaml
 
-from . import asks, companies, log, where
+from . import asks, bedrock, companies, log, where
 from .life import FAST, LEAST_GAP
 from .mind import Trouble
 from .ollama import NAME, Gone, Ollama, Pulling, Said, is_far_away, same
@@ -227,7 +227,13 @@ class Setup:
                 model | ({"suggested": True} if model["id"] == chosen else {}) for model in models
             ],
         }
+        if regions := company.get("regions"):
+            here = self._at(company)["region"]
+            row |= {"regions": [{"id": region, "name": name} for region, name in regions.items()], "region": here}
         return row | ({"words": self.said_about[id]} if id in self.said_about else {})
+
+    def _at(self, company: dict, region: str | None = None) -> dict:
+        return bedrock.at(company, region or self.settings.get("regions").get(company["id"]))
 
     # == looking for Ollama ==
 
@@ -353,14 +359,23 @@ class Setup:
         self.use({"kind": "ollama", "provider": None, "model": have})
         return f"Trying {have}."
 
-    def use_key(self, provider: str, key: str | None, model: str | None) -> str:
+    def use_key(
+        self, provider: str, key: str | None, model: str | None, secret: str | None = None, region: str | None = None
+    ) -> str:
         company = self.companies.get(provider)
         if not company:
             raise asks.No("That company isn't on the list.")
         name = company["name"]
+        if region and region not in company.get("regions", ()):
+            raise asks.No(f"{name} isn't in that region. Choose one from the list.")
         self.said_about.pop(provider, None)
         try:
-            fresh = companies.tidy(key) if key else None
+            fresh = companies.tidy(key, company, secret) if key else None
+            home = bedrock.region_of(fresh) if fresh and "regions" in company else None
+            if home and home not in company["regions"]:
+                raise companies.Trouble(f"This key was made in the region {home}, and the people can't think there. "
+                                        "Make one in a region of the list.", bad_key=True)
+            company = self._at(company, home or region if fresh else None)
             if not fresh and not self.settings.key(provider):
                 raise asks.No(f"There is no key for {name} yet.")
             listed = self.settings.get("models").get(provider)
@@ -368,13 +383,13 @@ class Setup:
                 try:
                     found = companies.models(company, fresh or self.settings.key(provider))
                 except companies.Trouble as trouble:
-                    if trouble.bad_key or not fresh:
+                    if trouble.bad_key or not (fresh or model and trouble.no_list):
                         raise
-                    self.settings.keep_key(provider, fresh)     # the trial will show if it's good
-                    self.said_about[provider] = trouble.words + " The key is kept, but nobody checked it yet."
-                    found = []
+                    found = []                                  # the trial will show if it's good
+                    if fresh:
+                        self.said_about[provider] = trouble.words + " The key is kept, but nobody checked it yet."
                 if fresh:
-                    self.settings.keep_key(provider, fresh)
+                    self._keep(company, fresh)
                     log(f"There is a key for {name} now")
                 if found:
                     self.settings.put(models=self.settings.get("models") | {provider: found})
@@ -387,6 +402,11 @@ class Setup:
             return self.said_about.get(provider) or f"The key for {name} works. Now pick a model."
         self.use({"kind": "key", "provider": provider, "model": model})
         return f"Trying {self.words(self.settings.ai)}."
+
+    def _keep(self, company: dict, key: str) -> None:
+        if "region" in company:
+            self.settings.put(regions=self.settings.get("regions") | {company["id"]: company["region"]})
+        self.settings.keep_key(company["id"], key)
 
     def forget_key(self, provider: str) -> str:
         if provider not in self.companies:
@@ -666,15 +686,14 @@ def look_for_ollama(app, body):
 
 @asks.ask("use_key")
 def use_key(app, body):
-    key, model = body.get("key"), body.get("model")
+    key, model, secret, region = (body.get(name) for name in ("key", "model", "secret", "region"))
     if (
-        key is not None
-        and not isinstance(key, str)
+        any(part is not None and not isinstance(part, str) for part in (key, secret, region))
         or model is not None
         and not (isinstance(model, str) and 0 < len(model) <= 150)
     ):
         raise asks.No("That isn't a key and a model.")
-    return app.setup.use_key(_text(body, "provider", 40), key, model)
+    return app.setup.use_key(_text(body, "provider", 40), key, model, secret, region)
 
 
 @asks.ask("forget_key")

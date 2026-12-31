@@ -22,7 +22,7 @@ The first world is a chai stall in a lane of Mumbai. Five people, a red umbrella
 | | What you do | What it costs | Who sees what the people say |
 | --- | --- | --- | --- |
 | **Ollama**, on your own computer | Get it from [ollama.com/download](https://ollama.com/download) and open it. The page fetches the model for you | Nothing | Nobody |
-| **An API key** of Anthropic, OpenAI, Google or OpenRouter | Paste it into the page | You pay the company for every thought. The page sets a limit for each day | That company |
+| **An API key** of Anthropic, OpenAI, Google or OpenRouter, or Claude in your own AWS account with Amazon Bedrock | Paste it into the page | You pay the company for every thought. The page sets a limit for each day | That company |
 | **Your own Claude Code** | Type one line in the terminal and sign in with Anthropic there | It counts against your plan, and Anthropic may charge extra for it | Anthropic |
 
 For Ollama the page suggests a model that fits the memory of your computer. With the smallest models people forget what they were asked, so
@@ -110,10 +110,13 @@ Anthropic's own page. We never see your sign-in and have no button for it. Anthr
   It is meant for adults.
 - **It is play money.** Nobody can buy or sell anything real, and the people have no way to the internet.
 - **With Ollama nothing leaves your computer.** With a key or Claude Code everything the people read and write goes to that company, under
-  its terms. There is no telemetry, and we get nothing.
+  its terms. With Amazon Bedrock it goes to AWS, and a model with "Global" in its name may think in any region of the world. There is no
+  telemetry, and we get nothing.
 - **There is a limit for each day**, in thoughts and, if you like, in tokens. When it is reached everybody rests until tomorrow. Ollama, a
   key and Claude Code each have a limit of their own and are counted apart. Set a hard limit at the AI company as well, it is the only
-  one that can't be wrong.
+  one that can't be wrong. AWS has none that holds at once. A budget there warns you, and with [a budget
+  action](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-controls.html) it can also take Bedrock away from the key,
+  some hours late. Make it for the whole account: AWS doesn't bill Claude under Amazon Bedrock, but under the company that made it.
 - **What the walls hold.** The page can be opened from your own computer only. Whoever writes notes or uses a computer has a room. The rooms
   have no network, and each person is a separate user in there. The AI's own tools are switched off. These are containers and not separate
   computers: [what that means](SECURITY.md).
@@ -169,4 +172,4 @@ laptop that was closed for a night, and a whole evening with a key or with Claud
 
 [Apache 2.0](LICENSE). The images also hold [the work of others](NOTICE). The name is [a separate matter](TRADEMARKS.md).
 
-An independent project, not affiliated with or endorsed by OpenClaw, Ollama, Anthropic, OpenAI, Google or xAI.
+An independent project, not affiliated with or endorsed by OpenClaw, Ollama, Anthropic, OpenAI, Google, Amazon or xAI.

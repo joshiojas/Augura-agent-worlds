@@ -6,9 +6,9 @@ import { Stage } from '../scene/stage.tsx'
 import type { Limits, Person, Picture, State, WorldCard } from '../types.ts'
 import { LimitFields } from './limits.tsx'
 import { WhichWorld, type Clock } from './which-world.tsx'
-import { WhoThinks, type Draft } from './who-thinks.tsx'
+import { NOTHING_TYPED, WhoThinks, type Draft } from './who-thinks.tsx'
 
-interface Kept extends Omit<Draft, 'key'> {
+interface Kept extends Omit<Draft, 'typed'> {
   step: number
   world: string
   clock: Clock
@@ -102,7 +102,7 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
       step: again ? 1 : (old.step ?? 1),
     }
   })
-  const [key, setKey] = useState('')
+  const [typed, setTyped] = useState(NOTHING_TYPED) // never kept in the browser
   const change = (what: Partial<Kept>) => setKept((old) => ({ ...old, ...what }))
   useEffect(() => {
     try {
@@ -183,9 +183,9 @@ export function SetupPage({ state, again, onLeave }: { state: State; again: bool
           {step === 1 && (
             <WhoThinks
               setup={setup}
-              draft={{ ...kept, key }}
-              onDraft={({ key: typed, ...rest }) => {
-                if (typed !== undefined) setKey(typed)
+              draft={{ ...kept, typed }}
+              onDraft={({ typed: now, ...rest }) => {
+                if (now) setTyped(now)
                 change(rest)
               }}
             />
