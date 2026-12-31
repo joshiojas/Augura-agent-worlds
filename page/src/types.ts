@@ -21,6 +21,7 @@ export interface Setup {
   claude: { state: 'off' | 'starting' | 'signed_out' | 'signed_in'; words?: string; command: string }
   worlds: WorldCard[]
   limits: Limits
+  making: Making | null // the world somebody is making by talking
 }
 export interface ChosenAI { kind: 'ollama' | 'key' | 'claude'; provider?: string; model: string; words: string } // words: "qwen3.5 on this computer"
 export interface Trial { state: 'running' | 'good' | 'slow' | 'bad'; seconds?: number; words: string; said?: string } // said: what somebody answered, word for word
@@ -28,7 +29,20 @@ export interface LocalModel { name: string; gb: number; fits: boolean; words?: s
 export interface Advice { name: string; gb: number; needs_gb: number; words: string; here: boolean; fits: boolean; best: boolean }
 export interface Pull { model: string; percent: number | null; words: string; failed?: boolean }
 export interface Provider { id: string; name: string; key_page: string; has_key: boolean; models: { id: string; name: string; suggested?: boolean }[]; words?: string }
-export interface WorldCard { id: string; title: string; line: string; people: { id: string; name: string; role: string; color: string }[]; begins: string; problems: string[] }
+export interface WorldCard { id: string; title: string; line: string; people: { id: string; name: string; role: string; color: string }[]; begins: string; problems: string[]; mine?: boolean; can_change?: boolean } // mine: made on this page. can_change: by talking
+export interface Making {
+  talk: { id: number; who: 'you' | 'maker'; say: string }[] // the last 80
+  state: 'waiting' | 'busy' | 'stuck' // waiting: for you
+  words: string // busy: what it is writing. stuck: why it doesn't go on, and what to do
+  done: number; of: number // so many things are written, of so many
+  draft: Sketch | null // null until the place is made up
+  begun: boolean // the questions are over and it is written
+  ready: boolean // it could be kept as it is
+  undo: boolean // the last change can be taken back
+  saved: boolean // it stands on the list already and is being changed
+  hint?: string // what somebody with a small AI should know
+}
+export interface Sketch { id: string; title: string; line: string; begins: string; people: { id: string; name: string; role: string; color: string }[]; places: { name: string; line: string }[] }
 export interface Limits { thoughts_a_day: number; tokens_a_day: number | null; pace: 'calm' | 'lively' }
 
 // == A living world ==
@@ -98,6 +112,14 @@ export type Do =
   | { do: 'try_ai' }
   | { do: 'limits'; limits: Limits }
   | { do: 'start'; world: string; clock: 'now' | 'story'; zone: string } // story: the clock begins at the hour in which the story opens
+  | { do: 'make_world'; world?: string } // begins a talk, or goes on with the one there is. world: one of your own, to change it
+  | { do: 'make_say'; words: string }
+  | { do: 'make_write' } // no more questions, write it
+  | { do: 'make_again' } // go on after it got stuck
+  | { do: 'make_undo' } // takes the last change back, and a second time brings it back
+  | { do: 'make_keep' } // it stands on the list from now on
+  | { do: 'make_drop'; sure: true } // what isn't kept is gone
+  | { do: 'delete_world'; world: string; sure: true } // only one of your own
   | { do: 'pause' } | { do: 'go_on' }
   | { do: 'start_over'; sure: true } // everybody and everything they own is deleted. A copy is kept
   | { do: 'note'; to: string; words: string; from: string } // from: whatever name you sign with, or ""

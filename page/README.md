@@ -25,6 +25,7 @@ Then open <http://127.0.0.1:5173/?sample>. Other moments of that evening:
 | `?sample=broke` | Somebody lost their room |
 | `?sample=plain` | A world nobody drew a street for |
 | `?sample=setup` | The setup. Also `setup-missing`, `setup-pull`, `setup-bad`, `setup-good` |
+| `?sample=setup-make` | Making your own world, at the start. Also `setup-making`, `setup-made`, `setup-stuck`, and `setup-mine` with one on the list. It is behind the first step |
 
 Add `&bare` to leave out the line that says it is a sample. All of this was written by hand, no AI is asked, and none of
 it is part of the built page.
@@ -43,7 +44,7 @@ npm run build    # checks the types and builds dist/
 | --- | --- |
 | `src/types.ts` | What the engine sends, and what it can be asked. Its side of it is `engine/worlds/picture.py` |
 | `src/live.ts` | The line to the engine: the key, the stream, losing it and finding it again |
-| `src/setup/` | The three steps before a world begins |
+| `src/setup/` | The three steps before a world begins, and the talk in which one makes a world |
 | `src/world/` | Story, chats, jobs, one person, and what you can do to them |
 | `src/scene/` | The street: sky, light, houses, who stands where, bubbles |
 | `src/people/` | Faces and figures. People nobody drew get a look from their id and their work |

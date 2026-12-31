@@ -411,6 +411,7 @@ export const SETUP: Setup = {
     },
   ],
   limits: { thoughts_a_day: 600, tokens_a_day: null, pace: 'calm' },
+  making: null,
 }
 
 const minutesIn = (now: number): number => {

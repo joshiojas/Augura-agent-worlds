@@ -9,6 +9,8 @@ programming.
 
 ## Make your own
 
+The quick way is to press "Make your own world" on the page and tell an AI what you have in mind. By hand:
+
 1. Copy `chai-stall` and give the folder a new name. Small letters and dashes, like `night-train`.
 2. Change `world.yaml`, `world.md` and the people. [How to write a world](../docs/a-world.md) explains every line.
 3. In the folder of the project type `./install/worlds.sh --build`. Your world is on the page then, next to the

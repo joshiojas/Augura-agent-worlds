@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from . import VERSION, asks, clean, copies, log, picture, where, world
 from .life import Life, begin, living
+from .maker import Maker
 from .settings import HERE, Settings, folder_of, in_container
 from .setup import Setup
 from .store import NO_ROOM, Store, WrongLedger, no_room
@@ -55,6 +56,15 @@ class App:
         self.setup = setup or Setup(
             settings, mind, cards=self.cards, watched=self.watched, changed=self.nudge, life=lambda: self.life
         )
+        self.maker = Maker(
+            self.folder,
+            mind,
+            missing=self.setup.missing,
+            patience=self.setup.worth_waiting,
+            taken=lambda id: (self.worlds / id).exists(),
+            changed=self.nudge,
+            kept=self._other_cards,
+        )
         self.store: Store | None = None
         self.life: Life | None = None
         self.site: Site | None = None
@@ -84,7 +94,7 @@ class App:
         state = {
             "version": VERSION,
             "stage": "living" if life else "setup",
-            "setup": self.setup.state(),
+            "setup": self.setup.state() | {"making": self.maker.state()},
             "picture": shown,
         }
         return state | ({"trouble": trouble} if trouble else {})
@@ -130,9 +140,14 @@ class App:
         """The worlds one can start. Read again after a while, for those who write one."""
         when, cards = self._cards
         if time.monotonic() - when > 5:
-            cards = world.cards(self.worlds)
+            cards = world.cards(self.worlds) + self.maker.cards()
             self._cards = time.monotonic(), cards
         return cards
+
+    def _other_cards(self) -> None:
+        """Somebody has made a world or deleted one, so the list is read again."""
+        self._cards = (-1e9, [])
+        self.nudge()
 
     def watched(self) -> bool:
         return bool(self.site and self.site.feed.streams)
@@ -177,6 +192,7 @@ class App:
                 log(f"{name} couldn't be started: {where(error)}")
                 self.settings.put(unfinished=None)
                 self._forget_ledger()
+                self.maker.wake()
                 raise asks.No(
                     f"{card['title']} couldn't be started. The log of the world says where it broke."
                 ) from error
@@ -189,7 +205,7 @@ class App:
         """Can be done again from any point where it was broken off."""
         store = Store(self.ledger)
         if not living(store):
-            found, problems = world.read(self.worlds / wish["world"])
+            found, problems = world.read(self.maker.folder_of(wish["world"]) or self.worlds / wish["world"])
             if not found or problems:
                 store.close()
                 raise ValueError("the world has mistakes in it")
@@ -201,6 +217,8 @@ class App:
         log(f"{wish['world']} is alive")
 
     def _live(self, store: Store) -> None:
+        self.maker.rest()  # the people need the AI now
+        self.mind.rest(False)
         life, zone = Life(store, None, self.mind, self.rooms, self.now, self.settings), living(store)["zone"]
         self.mind.zone = lambda: zone
         self.mind.people(list(life.world.people))
@@ -256,6 +274,8 @@ class App:
         self._forget_ledger()
         self.settings.put(unfinished=None)
         self.trouble = None
+        self.mind.rest(False)                           # it was, if the world was stopped at the end
+        self.maker.wake()
         self.nudge()
         log(f"Everybody has left. A copy of them is kept in old/{wish['copy']}")
         return f"Everybody has left. This world is kept in Docker as old/{wish['copy']}.{lost} You can begin again."
@@ -306,6 +326,7 @@ class App:
                            "Start the program once more from the terminal, nothing is lost."
         self.setup.start()
         self._go_on()
+        self.maker.start(resting=self.life is not None)
         self.awake.set()
         threading.Thread(target=self._care, name="caretaker", daemon=True).start()
 
@@ -382,7 +403,7 @@ class App:
         """Ends one part after the other. One that can't end properly doesn't keep the next from it."""
         self.over.set()
         site, self.site, life, self.life, store, self.store = self.site, None, self.life, None, self.store, None
-        for part in (self.setup.stop, site and site.stop, life and life.stop, self.mind.stop, store and store.close):
+        for part in (self.maker.stop, self.setup.stop, site and site.stop, life and life.stop, self.mind.stop, store and store.close):
             try:
                 if part:
                     part()

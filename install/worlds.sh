@@ -672,7 +672,7 @@ remove() {
   find_docker
   [ -d "$HERE" ] || [ -n "$(belongs container)$(belongs volume)" ] || die "There is nothing to remove."
   if [ "${1:-}" != --yes ]; then
-    printf 'This deletes your world for good: everybody in it, their rooms and their diaries. Type "yes": '
+    printf 'This deletes for good: the people, their rooms and diaries, and the worlds you made. Type "yes": '
     if [ -t 0 ]; then read -r answer || answer=; else { read -r answer < /dev/tty; } 2>/dev/null || answer=; fi
     [ "$answer" = yes ] || die "Nothing was deleted."
   fi

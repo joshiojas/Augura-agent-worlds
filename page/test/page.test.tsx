@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/app.tsx'
 import { often } from '../src/setup/limits.tsx'
-import type { Event, State } from '../src/types.ts'
+import { cardOf, MAKING } from '../src/sample-make.ts'
+import type { Event, Making, Sketch, State } from '../src/types.ts'
 import { fake } from './help.ts'
 
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
@@ -18,6 +19,7 @@ afterEach(cleanup)
 
 const KINDS = ['', 'night', 'morning', 'noon', 'first', 'paused', 'limit', 'ai', 'plain', 'broke']
 const SETUPS = ['setup', 'setup-missing', 'setup-pull', 'setup-bad', 'setup-good']
+const MAKERS = ['setup-make', 'setup-making', 'setup-made', 'setup-stuck', 'setup-mine']
 
 describe('every state', () => {
   it.each([...KINDS, ...SETUPS])('draws "%s" without a style in the page and with a name on every button', (kind) => {
@@ -26,6 +28,16 @@ describe('every state', () => {
     expect(container.querySelector('main')).toBeTruthy()
     expect(container.querySelectorAll('[style]')).toHaveLength(0)
     expect(container.querySelectorAll('script, iframe, foreignObject')).toHaveLength(0)
+    for (const one of screen.getAllByRole('button')) expect(one.textContent || one.ariaLabel).toBeTruthy()
+    expect(screen.queryByText('This page tripped')).toBeNull()
+  })
+  it.each(MAKERS)('draws the talk about a world of your own as well, "%s"', async (kind) => {
+    fake(kind)
+    const { container } = render(<App />)
+    press(/Next: the world/)
+    if (kind !== 'setup-mine') press(/^Go on with/)
+    await waitFor(() => expect(container.querySelector(kind === 'setup-mine' ? '.mine' : '.composer')).toBeTruthy())
+    expect(container.querySelectorAll('[style]')).toHaveLength(0)
     for (const one of screen.getAllByRole('button')) expect(one.textContent || one.ariaLabel).toBeTruthy()
     expect(screen.queryByText('This page tripped')).toBeNull()
   })
@@ -221,6 +233,120 @@ describe('the setup', () => {
     expect(asked).toHaveLength(0)
     press(/I understand/)
     await waitFor(() => expect(asked).toEqual([{ do: 'use_claude', on: true }]))
+  })
+})
+
+describe('a world of your own', () => {
+  const talk = async (kind: string, change?: (making: Making) => Making) => {
+    const page = fake(kind, ({ setup, ...state }) => ({
+      ...state,
+      setup: { ...setup, making: setup.making && change ? change(setup.making) : setup.making },
+    }))
+    render(<App />)
+    press(/Next: the world/)
+    press(/Make your own world|Go on with/)
+    await screen.findByRole('log')
+    return page
+  }
+  it('begins with a talk from the list of worlds, and goes back to the list', async () => {
+    const { asked, set, state } = fake('setup-good')
+    render(<App />)
+    press(/Next: the world/)
+    press(/Make your own world/)
+    await waitFor(() => expect(asked).toEqual([{ do: 'make_world' }]))
+    set({ state: { ...state(), setup: { ...state().setup, making: MAKING['setup-make'] as Making } } })
+    expect(screen.getByRole('heading', { name: 'Make your own world' })).toBeTruthy()
+    expect(button('Keep this world').disabled).toBe(true)
+    press('All worlds')
+    expect(screen.getByRole('heading', { name: 'Where do they live?' })).toBeTruthy()
+    expect(button(/Go on with your own world/)).toBeTruthy()
+  })
+  it('says what somebody typed with Enter, and keeps the words when they do not arrive', async () => {
+    const { asked, answers } = await talk('setup-make')
+    const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'What you want to say' })
+    fireEvent.change(box, { target: { value: ' a lighthouse with two keepers ' } })
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
+    answers({ ok: false, words: 'One moment, please.' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await screen.findByText('One moment, please.')
+    expect(box.value).toBe(' a lighthouse with two keepers ')
+    answers(null)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(box.value).toBe(''))
+    const said = { do: 'make_say', words: 'a lighthouse with two keepers' }
+    expect(asked.filter((one) => one.do === 'make_say')).toEqual([said, said])
+  })
+  it('shows who lives there while it is written, and what is being written', async () => {
+    await talk('setup-making')
+    expect(screen.getByText('Writing Old Ida')).toBeTruthy()
+    expect(screen.getByRole<HTMLProgressElement>('progressbar').value).toBe(4)
+    const names = () => [...document.querySelectorAll('.scene .label')].map((one) => one.textContent)
+    expect(names()).toContain('Nadia')
+    expect(button('Keep this world').disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: /write it/ })).toBeNull()
+  })
+  it('keeps the world and has it chosen on the list', async () => {
+    const { asked, set, state } = await talk('setup-made')
+    press('Keep this world')
+    await waitFor(() => expect(asked.at(-1)).toEqual({ do: 'make_keep' }))
+    const { making, ...setup } = state().setup
+    const card = cardOf(making?.draft as Sketch)
+    set({ state: { ...state(), setup: { ...setup, making: null, worlds: [...setup.worlds, card] } } })
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /The Night Train/ }).checked).toBe(true)
+  })
+  it('opens a talk at its end, and says on the list how far it is', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    const { set, state } = await talk('setup-stuck')
+    await waitFor(() => expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]))
+    focus.mockRestore()
+    press('All worlds')
+    expect(button(/Go on with The Night Train/).textContent).toContain('It got stuck. Have a look why.')
+    const making = { ...(state().setup.making as Making), state: 'waiting' as const, words: '' }
+    set({ state: { ...state(), setup: { ...state().setup, making } } })
+    expect(button(/Go on with The Night Train/).textContent).toContain("isn't a whole world yet")
+  })
+  it('keeps the place of somebody with a keyboard when the button goes away', async () => {
+    const { set, state } = await talk('setup-make')
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Make your own world' })))
+    const idea = button(/A small hotel in the mountains/)
+    idea.focus()
+    fireEvent.click(idea)
+    set({ state: { ...state(), setup: { ...state().setup, making: MAKING['setup-making'] as Making } } })
+    expect(document.activeElement).toBe(screen.getByRole('log'))
+  })
+  it('says why it got stuck and tries again', async () => {
+    const { asked } = await talk('setup-stuck')
+    expect(screen.getByRole('alert').textContent).toContain("Ollama doesn't answer")
+    press('Try again')
+    await waitFor(() => expect(asked.at(-1)).toEqual({ do: 'make_again' }))
+  })
+  it('asks before anything is thrown away or deleted', async () => {
+    const { asked } = await talk('setup-made')
+    press('Throw it away')
+    expect(asked.map((one) => one.do)).not.toContain('make_drop')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Throw it away' }))
+    await waitFor(() => expect(asked.at(-1)).toEqual({ do: 'make_drop', sure: true }))
+    cleanup()
+    sessionStorage.clear()
+    const list = fake('setup-mine')
+    render(<App />)
+    press(/Next: the world/)
+    expect(screen.queryByRole('button', { name: 'Delete The Chai Stall' })).toBeNull() // only one's own
+    press('Delete The Night Train')
+    expect(list.asked).toEqual([])
+    press('Delete it')
+    await waitFor(() => expect(list.asked).toEqual([{ do: 'delete_world', world: 'night-train-3f2a', sure: true }]))
+    press('Change The Night Train')
+    await waitFor(() => expect(list.asked.at(-1)).toEqual({ do: 'make_world', world: 'night-train-3f2a' }))
+  })
+  it('shows what an AI has written as text and nothing else', async () => {
+    await talk('setup-made', (making) => ({
+      ...making,
+      talk: [...making.talk, { id: 99, who: 'maker', say: NASTY }],
+      draft: { ...(making.draft as Sketch), title: NASTY, line: NASTY, places: [{ name: NASTY, line: NASTY }] },
+    }))
+    expect(document.body.textContent).toContain('onerror')
+    expect(document.querySelectorAll('img, script')).toHaveLength(0)
   })
 })
 
