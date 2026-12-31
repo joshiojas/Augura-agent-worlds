@@ -22,7 +22,7 @@ $Augura = {
 param([string]$Do, [string]$With, [string]$Me)
 
 # What belongs to this version. A release writes the exact sums of its images here, instead of the version.
-$Version = '0.1.0'
+$Version = '0.1.1'
 $Images = 'ghcr.io/joshiojas/augura-agent-worlds'
 $World = "$Images/world:$Version"
 $OpenClaw = "$Images/openclaw:$Version"

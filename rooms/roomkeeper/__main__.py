@@ -1,8 +1,10 @@
 """python3 -m roomkeeper: keeps the rooms. python3 -m roomkeeper hello: asks the running one whether it is well."""
 
+import fcntl
 import os
 import signal
 import socket
+import struct
 import sys
 
 from . import computer, server
@@ -10,6 +12,25 @@ from .computer import HOME, USERS, Broken, Computer
 from .house import House
 
 NEW_CHILDREN_HERE, NO_NEW_RIGHTS, NOBODY_LOOKS_IN = 36, 38, 4  # numbers of prctl
+NET_ADMIN = 1 << 12  # the right to switch a network on
+ASK_FLAGS, IS_UP = 0x8913, 1  # SIOCGIFFLAGS and IFF_UP
+
+
+def ways_out(rights):
+    """The networks somebody in here could use. The Linux of Docker Desktop puts a few tunnels into every container, also
+    into one without a network: tunl0, ip6tnl0 and others. They are switched off and lead nowhere, and without the
+    right NET_ADMIN nobody in here can switch one on."""
+    found = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        for _, name in socket.if_nameindex():
+            try:
+                answer = fcntl.ioctl(sock, ASK_FLAGS, struct.pack("16sH22x", name.encode(), 0))
+                up = struct.unpack_from("H", answer, 16)[0] & IS_UP
+            except OSError:  # nobody knows, so it counts
+                up = True
+            if name != "lo" and (up or rights & NET_ADMIN):
+                found.append(name)
+    return found
 
 
 def problems():
@@ -34,8 +55,8 @@ def problems():
     for path in (server.ROOMS, os.path.dirname(server.SOCKET)):
         if not os.path.isdir(path):
             yield f"{path} has to be a volume."
-    if any(name != "lo" for _, name in socket.if_nameindex()):
-        yield "It must not have a network (network_mode: none)."
+    if found := ways_out(rights):
+        yield f"It must not have a network (network_mode: none), and it has {', '.join(found)}."
 
 
 def shortcomings():
